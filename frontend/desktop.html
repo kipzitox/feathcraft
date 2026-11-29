@@ -39,10 +39,9 @@
     </div>
 
     <div class="tabs" id="filterTabs">
-      <button class="tab active" data-filter="all">Proyectos</button>
+      <button class="tab active" data-filter="all">Todos</button>
       <button class="tab" data-filter="recent">Recientes</button>
       <button class="tab" data-filter="favorites">Favoritos</button>
-      <button class="tab" data-filter="shared">Compartidos</button>
       <button class="tab" data-filter="trash">Papelera</button>
     </div>
 
@@ -52,7 +51,7 @@
         <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
         </svg>
-        <p id="emptyText">No hay proyectos aquÃ­.</p>
+        <p id="emptyText">No hay proyectos aquí.</p>
         <div class="empty-actions">
           <button class="btn btn-primary" id="emptyNew">Nuevo proyecto</button>
           <button class="btn btn-secondary" id="emptyImport">Importar</button>
@@ -77,7 +76,7 @@
           <path d="m15 18-6-6 6-6"/>
         </svg>
       </button>
-      <span class="editor-title" id="editorTitle">Sin tÃ­tulo</span>
+      <span class="editor-title" id="editorTitle">Sin título</span>
       <div class="spacer"></div>
       <div class="tool-group">
         <button class="tool-btn active" data-tool="draw" title="Dibujar">
@@ -91,20 +90,116 @@
         </button>
       </div>
       <div class="tool-group">
-        <button class="icon-btn" id="undoBtn" title="Deshacer">
+        <button class="icon-btn" id="undoBtn" title="Deshacer" disabled>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg>
         </button>
-        <button class="icon-btn" id="redoBtn" title="Rehacer">
+        <button class="icon-btn" id="redoBtn" title="Rehacer" disabled>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h1"/></svg>
         </button>
       </div>
       <div class="tool-group">
-        <button class="icon-btn" id="perspBtn" title="Perspectiva/Ortho">
+        <button class="icon-btn" id="perspBtn" title="Perspectiva/Ortho" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 6-9 6-9-6z"/><path d="m3 9 9 6 9-6M3 15l9 6 9-6"/></svg>
         </button>
-        <button class="icon-btn" id="axisBtn" title="Ejes">
+        <button class="icon-btn" id="axisBtn" title="Ejes" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>
         </button>
+      </div>
+      <!-- Migrated from the engine's floating TOOLS panel: color, size,
+           opacity and brush modes now live in the topbar (MD3 popover). -->
+      <div class="tool-group pop-anchor">
+        <button class="icon-btn" id="brushBtn" title="Pincel: color, tamaño y opacidad" aria-haspopup="dialog" aria-expanded="false">
+          <span class="brush-dot" id="brushColorDot"></span>
+        </button>
+        <div class="md-popover hidden" id="brushPop" role="dialog" aria-label="Pincel">
+          <div class="pop-section">
+            <div class="pop-label">Color</div>
+            <div class="swatch-row" id="brushSwatches">
+              <button class="swatch active" data-c="#000000" style="background:#000000" title="Negro"></button>
+              <button class="swatch" data-c="#ffffff" style="background:#ffffff" title="Blanco"></button>
+              <button class="swatch" data-c="#c0392b" style="background:#c0392b" title="Rojo"></button>
+              <button class="swatch" data-c="#2563a8" style="background:#2563a8" title="Azul"></button>
+              <button class="swatch" data-c="#1a9940" style="background:#1a9940" title="Verde"></button>
+              <button class="swatch" data-c="#e67e22" style="background:#e67e22" title="Naranja"></button>
+              <label class="swatch swatch-custom" title="Color personalizado">
+                <input type="color" id="brushColorInput" value="#2a9d8f" />
+              </label>
+            </div>
+          </div>
+          <div class="pop-section">
+            <div class="pop-label">Tamaño <span class="pop-value" id="brushSizeLbl">1</span></div>
+            <input type="range" id="brushSizeRange" class="pop-slider" min="1" max="20" step="1" value="1" />
+            <div class="chip-row" id="brushSizeChips">
+              <button class="chip sz-chip" data-sz="1">1</button>
+              <button class="chip sz-chip" data-sz="3">3</button>
+              <button class="chip sz-chip" data-sz="6">6</button>
+              <button class="chip sz-chip" data-sz="10">10</button>
+            </div>
+          </div>
+          <div class="pop-section">
+            <div class="pop-label">Opacidad <span class="pop-value" id="brushOpacityLbl">95</span></div>
+            <input type="range" id="brushOpacityRange" class="pop-slider" min="10" max="100" step="1" value="95" />
+            <div class="chip-row" id="brushOpacityChips">
+              <button class="chip op-chip" data-op="30">30</button>
+              <button class="chip op-chip" data-op="60">60</button>
+              <button class="chip op-chip active" data-op="95">95</button>
+            </div>
+          </div>
+          <div class="pop-section">
+            <div class="pop-label">Modo de pincel</div>
+            <div class="chip-row">
+              <button class="chip" id="flatChip" title="Pincel plano (F)">Plano</button>
+              <button class="chip" id="smoothChip" title="Suavizado (S)">Suave</button>
+              <button class="chip" id="velChip" title="Taper por velocidad (W)">Velocidad</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Migrated from the engine's floating CONTROL panel: view presets
+           and gizmo controls now live in the topbar (MD3 popover). -->
+      <div class="tool-group pop-anchor">
+        <button class="icon-btn" id="viewBtn" title="Vista y gizmo" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg>
+        </button>
+        <div class="md-popover md-popover-wide hidden" id="viewPop" role="dialog" aria-label="Vista y gizmo">
+          <div class="pop-section">
+            <div class="pop-label">Vista</div>
+            <div class="chip-row">
+              <button class="chip" id="viewAllBtn" title="Restablecer vista">Todo</button>
+              <button class="chip" id="viewFrontBtn" title="Alinear cámara a la cara del plano">Frontal</button>
+              <button class="chip" id="viewPlaneBtn" title="Plano de dibujo">Plano</button>
+              <button class="chip" id="viewResetBtn" title="Restablecer cámara">⌂</button>
+            </div>
+          </div>
+          <div class="pop-section">
+            <div class="pop-label">Gizmo</div>
+            <div class="chip-row">
+              <button class="chip" id="gizResetBtn" title="Resetear transformación">RESET</button>
+              <button class="chip" id="gizSnapBtn" title="Ajuste 45°">45°</button>
+              <button class="chip" id="gizFaceBtn" title="Alinear cámara a la cara">FACE</button>
+              <button class="chip" id="gizLocalBtn" title="Gizmo local 3D">@LCL</button>
+              <button class="chip" id="gizAxsBtn" title="Ejes local/mundo">AXS</button>
+            </div>
+          </div>
+          <div class="pop-section">
+            <div class="pop-label">Plano de dibujo</div>
+            <div class="chip-row" id="planeChips">
+              <button class="chip" data-plane="xz">Frontal</button>
+              <button class="chip" data-plane="xy">Superior</button>
+              <button class="chip" data-plane="yz">Lateral</button>
+            </div>
+          </div>
+          <div class="pop-section">
+            <div class="pop-label">Superficie</div>
+            <div class="chip-row" id="surfChips">
+              <button class="chip" data-surf="plane">Plano</button>
+              <button class="chip" data-surf="cube">Cubo</button>
+              <button class="chip" data-surf="sphere">Esfera</button>
+              <button class="chip" data-surf="cylinder">Cilindro</button>
+              <button class="chip" data-surf="cone">Cono</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="tool-group">
         <button class="btn btn-primary btn-sm" id="saveBtn">Guardar</button>
@@ -126,7 +221,7 @@
       <iframe id="engineFrame" src="./engine/" title="feathcraft Engine"></iframe>
       <div id="engineLoading" class="engine-loading">
         <div class="spinner"></div>
-        <p>Cargando motor 3Dâ€¦</p>
+        <p>Cargando motor 3D…</p>
       </div>
     </div>
   </div>

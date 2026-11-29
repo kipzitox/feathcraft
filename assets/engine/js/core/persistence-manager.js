@@ -169,7 +169,15 @@ function _onIdbReady(cb) { if (_idb) { cb(_idb); } else { _idbReadyCallbacks.pus
   } catch (e) { _idb = null; }
 })();
 
+function _isHostManaged() {
+  return !!(window.__HOST_MANAGED__ || (window.parent !== window) || /[?&]managed=1/.test(location.search));
+}
+
 function idbSave(dataStr) {
+  // In host-managed mode (feathcraft shell) the shell owns per-project
+  // persistence. Writing the shared sk3d_auto key would leak drawings across
+  // projects and trigger the engine's restore modal on next open.
+  if (_isHostManaged()) return;
   if (_idb) {
     try {
       var tx = _idb.transaction('autosave', 'readwrite');
@@ -193,9 +201,13 @@ function idbLoad(cb) {
   try { cb(localStorage.getItem('sk3d_auto')); } catch (e) { cb(null); }
 }
 
-setInterval(function () { try { idbSave(JSON.stringify(sceneData())); } catch (e) {} }, 30000);
-
 (function () {
+  if (_isHostManaged()) {
+    // Host shell handles saves; expose a no-op so callers don't break.
+    window._flushAutosave = function () {};
+    return;
+  }
+  setInterval(function () { try { idbSave(JSON.stringify(sceneData())); } catch (e) {} }, 30000);
   var _lastSaveAt = 0;
   function _flushSave() {
     try {

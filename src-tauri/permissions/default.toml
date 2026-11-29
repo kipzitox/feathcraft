@@ -23,6 +23,16 @@ identifier = "allow-save-export"
 description = "Save an exported file to cache"
 commands.allow = ["save_export"]
 
+[[permission]]
+identifier = "allow-load-settings"
+description = "Load app settings (theme, language, ...)"
+commands.allow = ["load_settings"]
+
+[[permission]]
+identifier = "allow-save-settings"
+description = "Persist app settings (theme, language, ...)"
+commands.allow = ["save_settings"]
+
 [default]
 description = "Default permissions for feathcraft"
 permissions = [
@@ -31,4 +41,6 @@ permissions = [
   "allow-write-project",
   "allow-delete-project",
   "allow-save-export",
+  "allow-load-settings",
+  "allow-save-settings",
 ]

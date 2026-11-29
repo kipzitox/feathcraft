@@ -87,8 +87,22 @@ pub fn read_project(app: tauri::AppHandle, id: String) -> Result<Project, String
 }
 
 #[tauri::command]
-pub fn write_project(app: tauri::AppHandle, project: Project) -> Result<(), String> {
+pub fn write_project(app: tauri::AppHandle, mut project: Project) -> Result<(), String> {
     let path = project_path(&app, &project.id)?;
+    // Frontend sends data:null when it only changed metadata (rename/favorite/trash)
+    // for a project whose scene data wasn't loaded. Preserve existing scene data.
+    if project.data.is_null() {
+        if path.exists() {
+            let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            if let Ok(existing) = serde_json::from_str::<Project>(&raw) {
+                project.data = existing.data;
+            } else {
+                project.data = serde_json::Value::Object(serde_json::Map::new());
+            }
+        } else {
+            project.data = serde_json::Value::Object(serde_json::Map::new());
+        }
+    }
     let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
     fs::write(&path, json).map_err(|e| e.to_string())?;
     Ok(())
@@ -122,4 +136,69 @@ pub fn save_export(app: tauri::AppHandle, name: String, b64: String) -> Result<S
     let path = dir.join(&safe);
     fs::write(&path, &bytes).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
+}
+
+// ── App settings (theme, language, …) ─────────────────────────────
+// Stored as a single JSON file under the app data dir:
+//   {app_data}/settings.json
+// Replaces the localStorage keys used by the web shell so settings survive
+// WebView data clears and are shared with the Rust side.
+
+fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("app_data_dir: {e}"))?;
+    fs::create_dir_all(&base).map_err(|e| format!("create_dir_all: {e}"))?;
+    Ok(base.join("settings.json"))
+}
+
+/// Read the settings file. Returns an empty object when missing/corrupt so
+/// the caller can fall back to defaults instead of failing.
+#[tauri::command]
+pub fn load_settings(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let path = settings_path(&app)?;
+    if !path.exists() {
+        return Ok(serde_json::Value::Object(serde_json::Map::new()));
+    }
+    let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    match serde_json::from_str::<serde_json::Value>(&raw) {
+        Ok(v) => Ok(v),
+        Err(_) => Ok(serde_json::Value::Object(serde_json::Map::new())),
+    }
+}
+
+/// Merge `patch` into the stored settings and persist atomically
+/// (write temp file, then rename) to avoid truncation on crash.
+#[tauri::command]
+pub fn save_settings(
+    app: tauri::AppHandle,
+    patch: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let path = settings_path(&app)?;
+
+    let mut current: serde_json::Map<String, serde_json::Value> = if path.exists() {
+        fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default()
+    } else {
+        serde_json::Map::new()
+    };
+
+    if let Some(obj) = patch.as_object() {
+        for (k, v) in obj {
+            current.insert(k.clone(), v.clone());
+        }
+    }
+
+    let next = serde_json::Value::Object(current);
+    let json = serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?;
+
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, &json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+
+    Ok(next)
 }
