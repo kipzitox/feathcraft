@@ -17,6 +17,8 @@ pub fn run() {
             commands::write_project,
             commands::delete_project,
             commands::save_export,
+            commands::load_settings,
+            commands::save_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running feathcraft");

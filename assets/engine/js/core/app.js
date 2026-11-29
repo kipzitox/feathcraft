@@ -39,6 +39,14 @@ class _App {
   }
 
   _restore() {
+    // When embedded in the feathcraft shell (host-managed mode), the shell
+    // owns project persistence. Skip the engine's own "restore session" modal
+    // to avoid overwriting the project the shell is loading and to avoid the
+    // English restore prompt on every project open.
+    var hostManaged = (window.parent !== window) || /[?&]managed=1/.test(location.search);
+    window.__HOST_MANAGED__ = !!hostManaged;
+    if (hostManaged) return;
+
     function handleSavedData(saved) {
       if (saved) {
         try {

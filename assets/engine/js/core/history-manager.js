@@ -12,9 +12,25 @@ function pushUndo(action) {
   _redoStack.length = 0;
   redoStack.length = 0;
   _undoStack.push(action);
+  emitHistory();
 }
 
-function undo() {
+// Notify listeners (SDK EventBus → rn-transport → host shell) of the
+// current undo/redo availability. Emitted on every stack mutation so the
+// host toolbar can enable/disable its Deshacer/Rehacer buttons live.
+function emitHistory() {
+  if (window.SketchbookEventBus) {
+    window.SketchbookEventBus.emit('historyChanged', {
+      canUndo: _undoStack.length > 0,
+      canRedo: _redoStack.length > 0,
+    });
+  }
+}
+
+function undo() { _undoBody(); emitHistory(); }
+function redo() { _redoBody(); emitHistory(); }
+
+function _undoBody() {
   if (_undoStack.length) {
     var a = _undoStack.pop();
     if (a.type === 'stroke_add') {
@@ -79,15 +95,9 @@ function undo() {
       return;
     }
   }
-  if (window.SketchbookEventBus) {
-    window.SketchbookEventBus.emit('historyChanged', {
-      canUndo: _undoStack.length > 0,
-      canRedo: _redoStack.length > 0,
-    });
-  }
 }
 
-function redo() {
+function _redoBody() {
   if (_redoStack.length) {
     var a = _redoStack.pop();
     if (a.type === 'stroke_add') {
@@ -147,12 +157,6 @@ function redo() {
       return;
     }
   }
-  if (window.SketchbookEventBus) {
-    window.SketchbookEventBus.emit('historyChanged', {
-      canUndo: _undoStack.length > 0,
-      canRedo: _redoStack.length > 0,
-    });
-  }
 }
 
 function clearAll() {
@@ -165,4 +169,5 @@ function clearAll() {
   redoStack.length = 0;
   _undoStack.length = 0;
   markDirty();
+  emitHistory();
 }

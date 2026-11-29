@@ -34,7 +34,7 @@
       info: "Info",
     },
   };
-  function currentLang() { return localStorage.getItem("feathcraft_language") || "es"; }
+  function currentLang() { return getSetting("language", "es"); }
   function t(key) {
     var l = currentLang();
     return (I18N[l] && I18N[l][key]) || (I18N.es && I18N.es[key]) || key;
@@ -64,7 +64,7 @@
   }
 
   // ---------- theme ----------
-  function currentTheme() { return localStorage.getItem("feathcraft_theme") || "light"; }
+  function currentTheme() { return getSetting("theme", "light"); }
   function applyTheme(mode) {
     try {
       if (mode === "dark") {
@@ -75,8 +75,8 @@
           frame.contentDocument.documentElement.removeAttribute("data-theme");
       }
     } catch (e) {}
-    localStorage.setItem("feathcraft_theme", mode);
-    localStorage.setItem("sk3d_theme", mode);
+    setSetting("theme", mode);
+    try { localStorage.setItem("sk3d_theme", mode); } catch (e) {}
   }
 
   // Tauri v2 always injects window.__TAURI_INTERNALS__ (no npm package needed).
@@ -90,6 +90,46 @@
     TAURI = window.__TAURI__.core;
   }
   var knownProjectIds = new Set();
+
+  // ---------- settings (Rust-backed, localStorage fallback) ----------
+  // Primary store: {app_data}/settings.json written by the Rust commands
+  // load_settings / save_settings (atomic temp+rename). localStorage is only
+  // used as a synchronous cache/fallback so the shell still works in a plain
+  // browser where TAURI is undefined.
+  var settingsCache = {};
+  var settingsLoaded = false;
+
+  function setSetting(key, value) {
+    settingsCache[key] = value;
+    settingsLoaded = true;
+    try { localStorage.setItem("feathcraft_" + key, String(value)); } catch (e) {}
+    if (TAURI) {
+      var patch = {};
+      patch[key] = value;
+      TAURI.invoke("save_settings", { patch: patch }).catch(function (e) {
+        console.error("save_settings", e);
+      });
+    }
+  }
+
+  function getSetting(key, fallback) {
+    if (Object.prototype.hasOwnProperty.call(settingsCache, key)) return settingsCache[key];
+    try {
+      var v = localStorage.getItem("feathcraft_" + key);
+      if (v !== null) return v;
+    } catch (e) {}
+    return fallback;
+  }
+
+  function loadSettings() {
+    if (!TAURI) { settingsLoaded = true; return Promise.resolve(); }
+    return TAURI.invoke("load_settings").then(function (s) {
+      if (s && typeof s === "object") {
+        Object.keys(s).forEach(function (k) { settingsCache[k] = s[k]; });
+      }
+      settingsLoaded = true;
+    }).catch(function (e) { console.error("load_settings", e); settingsLoaded = true; });
+  }
 
   // ---------- state ----------
   var projects = [];
@@ -125,9 +165,10 @@
     if (TAURI) {
       var currentIds = new Set(projects.map(function (p) { return p.id; }));
       projects.forEach(function (p) {
+        // data:null => metadata-only update; Rust preserves existing scene data.
         TAURI.invoke("write_project", { project: {
           id: p.id, name: p.name, updatedAt: p.updatedAt,
-          data: p.data == null ? {} : p.data,
+          data: p.data == null ? null : p.data,
           favorite: !!p.favorite, trashed: !!p.trashed,
         } }).catch(function (e) { console.error("write_project", e); });
       });
@@ -299,6 +340,7 @@
     document.getElementById("desktop").classList.remove("hidden");
     frame.src = "about:blank"; // free engine resources
     engineReady = false;
+    currentId = null;
     render();
   }
 
@@ -332,7 +374,10 @@
   function startEngine(sceneData) {
     engineReady = false;
     document.getElementById("engineLoading").classList.remove("hidden");
-    frame.src = "/engine/";
+    // managed=1 tells the engine the host shell owns project persistence,
+    // so it must not show its own restore modal or autosave into the shared
+    // sk3d_auto key (which would leak drawings across projects).
+    frame.src = "/engine/?managed=1";
     frame.onload = function () {
       injectHide();
       injectReskin();
@@ -440,25 +485,182 @@
     var msg = e.data;
     if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch (err) { return; } }
     if (!msg || typeof msg !== "object") return;
-    if (msg.type === "ready") { engineReady = true; }
+    if (msg.type === "ready") { engineReady = true; refreshHistoryState(); }
     else if (msg.type === "res" && msg.id && pendingCmds[msg.id]) {
       var p = pendingCmds[msg.id];
       clearTimeout(p.timer);
       delete pendingCmds[msg.id];
       if (msg.ok) p.resolve(msg.result);
       else p.reject(new Error(msg.error || "command failed"));
-    } else if (msg.type === "evt" && msg.event === "projectLoaded") {
-      document.getElementById("engineLoading").classList.add("hidden");
-    } else if (msg.type === "evt" && msg.event === "fileExport") {
-      var fd = msg.data || {};
-      if (TAURI) {
-        TAURI.invoke("save_export", { name: fd.name || "export", b64: fd.b64 }).then(function (path) {
-          toast("Guardado: " + (path || ""));
-          if (path) { TAURI.invoke("plugin:opener|open", { path: path }).catch(function () {}); }
-        }).catch(function (e) { console.error("save_export", e); toast("Error al exportar"); });
-      }
+    } else if (msg.type === "evt") {
+      handleEngineEvent(msg.event, msg.data);
     }
   });
+
+  // Events forwarded by the engine's rn-transport (EventBus → postMessage).
+  function handleEngineEvent(name, data) {
+    switch (name) {
+      case "projectLoaded":
+        document.getElementById("engineLoading").classList.add("hidden");
+        refreshHistoryState();
+        break;
+      case "historyChanged":
+        updateHistoryState(data);
+        break;
+      case "toolChanged":
+        syncToolButtons(data && data.tool);
+        break;
+      case "cameraChanged":
+        syncCameraButtons();
+        break;
+      case "colorChanged":
+      case "brushChanged":
+        syncBrushButtons();
+        break;
+      case "tkState":
+        // full engine state snapshot from reskin.js (polls every 400ms)
+        applyEngineState(data);
+        break;
+      case "fileExport": {
+        var fd = data || {};
+        if (TAURI) {
+          TAURI.invoke("save_export", { name: fd.name || "export", b64: fd.b64 }).then(function (path) {
+            toast("Guardado: " + (path || ""));
+            if (path) { TAURI.invoke("plugin:opener|open", { path: path }).catch(function () {}); }
+          }).catch(function (e) { console.error("save_export", e); toast("Error al exportar"); });
+        }
+        break;
+      }
+    }
+  }
+
+  // ---------- topbar ⇄ engine state sync ----------
+  function syncToolButtons(tool) {
+    if (!tool) return;
+    document.querySelectorAll(".tool-btn").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.tool === tool);
+    });
+  }
+
+  function engDoc() {
+    try { return frame.contentDocument; } catch (e) { return null; }
+  }
+  function engOn(sel) {
+    var d = engDoc();
+    try { var e = d && d.querySelector(sel); return !!(e && (e.classList.contains("on") || e.classList.contains("active"))); }
+    catch (e) { return false; }
+  }
+
+  function syncCameraButtons() {
+    var persp = document.getElementById("perspBtn");
+    if (persp) {
+      // engine: #bpersp / #nav-persp carry .on while perspective is active
+      var on = engOn("#bpersp.on") || engOn("#nav-persp.on") || engOn("#pb-nav-persp.on");
+      persp.classList.toggle("is-on", on);
+      persp.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    var axis = document.getElementById("axisBtn");
+    if (axis) {
+      var aon = engOn("#baxis.on") || engOn("#pb-axis.on");
+      axis.classList.toggle("is-on", aon);
+      axis.setAttribute("aria-pressed", aon ? "true" : "false");
+    }
+  }
+
+  function syncBrushButtons() {
+    var d = engDoc();
+    if (!d) return;
+    // current color = swatch marked .on in the engine's #colors card
+    var sw = d.querySelector("#colors .cw.on");
+    var dot = document.getElementById("brushColorDot");
+    if (dot && sw) dot.style.background = sw.dataset.c || "#000";
+    // current size / opacity = preset marked .cur
+    var sz = d.querySelector("[data-sz].cur");
+    var op = d.querySelector("[data-op].cur");
+    var szLbl = document.getElementById("brushSizeLbl");
+    var opLbl = document.getElementById("brushOpacityLbl");
+    if (szLbl) szLbl.textContent = sz ? sz.dataset.sz : (readEngVar("brushSz", "1"));
+    if (opLbl) opLbl.textContent = op ? op.dataset.op : String(Math.round((readEngVar("brushOp", 0.95) * 100)));
+  }
+
+  // read a top-level engine variable (they live on the iframe's global)
+  function readEngVar(name, fallback) {
+    try {
+      var w = frame.contentWindow;
+      if (w && typeof w[name] !== "undefined") return w[name];
+    } catch (e) {}
+    return fallback;
+  }
+
+  // Apply a full engine state snapshot (from reskin.js tkState) to the topbar.
+  function applyEngineState(st) {
+    if (!st) return;
+    if (st.tool) syncToolButtons(st.tool);
+
+    // undo / redo availability
+    if (st.canUndo !== null && st.canUndo !== undefined) {
+      updateHistoryState({ canUndo: !!st.canUndo, canRedo: !!st.canRedo });
+    }
+
+    // camera toggles
+    var persp = document.getElementById("perspBtn");
+    if (persp && st.persp !== undefined && st.persp !== null) {
+      persp.classList.toggle("is-on", !!st.persp);
+      persp.setAttribute("aria-pressed", st.persp ? "true" : "false");
+    }
+    var axis = document.getElementById("axisBtn");
+    if (axis && st.axis !== undefined && st.axis !== null) {
+      axis.classList.toggle("is-on", !!st.axis);
+      axis.setAttribute("aria-pressed", st.axis ? "true" : "false");
+    }
+
+    // brush state → popover controls + trigger labels
+    if (st.color) {
+      var dot = document.getElementById("brushColorDot");
+      if (dot) dot.style.background = st.color;
+      syncColorPicker(st.color);
+    }
+    if (st.size !== null && st.size !== undefined) {
+      var szLbl = document.getElementById("brushSizeLbl");
+      if (szLbl) szLbl.textContent = st.size;
+      var szSld = document.getElementById("brushSizeRange");
+      if (szSld && document.activeElement !== szSld) szSld.value = st.size;
+      markActive("#brushPop .sz-chip", "data-sz", st.size);
+    }
+    if (st.opacity !== null && st.opacity !== undefined) {
+      var opLbl = document.getElementById("brushOpacityLbl");
+      if (opLbl) opLbl.textContent = st.opacity;
+      var opSld = document.getElementById("brushOpacityRange");
+      if (opSld && document.activeElement !== opSld) opSld.value = st.opacity;
+      markActive("#brushPop .op-chip", "data-op", st.opacity);
+    }
+    if (st.flat !== undefined && st.flat !== null) setChipState("flatChip", !!st.flat);
+    if (st.smooth !== undefined && st.smooth !== null) setChipState("smoothChip", !!st.smooth);
+    if (st.velocity !== undefined && st.velocity !== null) setChipState("velChip", !!st.velocity);
+    if (st.plane) markActive("#planeChips .chip", "data-plane", st.plane);
+    if (st.surf) markActive("#surfChips .chip", "data-surf", st.surf);
+  }
+
+  function markActive(sel, attr, value) {
+    try {
+      document.querySelectorAll(sel).forEach(function (el) {
+        el.classList.toggle("active", String(el.getAttribute(attr)) === String(value));
+      });
+    } catch (e) {}
+  }
+  function setChipState(id, on) {
+    var el = document.getElementById(id);
+    if (el) el.classList.toggle("active", !!on);
+  }
+  function syncColorPicker(color) {
+    try {
+      document.querySelectorAll("#brushPop .swatch").forEach(function (s) {
+        s.classList.toggle("active", (s.dataset.c || "").toLowerCase() === String(color).toLowerCase());
+      });
+      var inp = document.getElementById("brushColorInput");
+      if (inp && document.activeElement !== inp) inp.value = color;
+    } catch (e) {}
+  }
 
   // ---------- toolbar handlers ----------
   function sendKey(key) {
@@ -478,24 +680,61 @@
     });
   });
 
-  document.getElementById("undoBtn").addEventListener("click", function () {
+  // ---------- history state (Deshacer / Rehacer) ----------
+  // The engine EventBus forwards {type:'evt', event:'historyChanged',
+  // data:{canUndo,canRedo}} through rn-transport; we also poll the Bridge
+  // directly (same-origin iframe) as a fallback so the buttons are never
+  // left in a stale state.
+  function updateHistoryState(st) {
+    if (!st) return;
+    var u = document.getElementById("undoBtn");
+    var r = document.getElementById("redoBtn");
+    if (u) { u.disabled = !st.canUndo; u.classList.toggle("is-disabled", !st.canUndo); }
+    if (r) { r.disabled = !st.canRedo; r.classList.toggle("is-disabled", !st.canRedo); }
+  }
+
+  function refreshHistoryState() {
     try {
-      if (frame.contentWindow && typeof frame.contentWindow.SketchbookBridge !== "undefined" && typeof frame.contentWindow.SketchbookBridge.undo === "function") {
-        frame.contentWindow.SketchbookBridge.undo();
-      } else {
-        postCommand("undo").catch(function () {});
+      var w = frame.contentWindow;
+      var bridge = w && w.SketchbookBridge;
+      if (bridge && typeof bridge.canUndo === "function") {
+        updateHistoryState({ canUndo: !!bridge.canUndo(), canRedo: !!bridge.canRedo() });
+        return;
       }
-    } catch (e) { postCommand("undo").catch(function () {}); }
-  });
-  document.getElementById("redoBtn").addEventListener("click", function () {
+      var sdk = w && w.SketchbookSDK;
+      if (sdk && typeof sdk.canUndo === "function") {
+        updateHistoryState({ canUndo: !!sdk.canUndo(), canRedo: !!sdk.canRedo() });
+      }
+    } catch (e) { /* cross-origin guard */ }
+  }
+
+  function runHistory(action) {
+    var bridge = getEngineBridge();
+    if (!bridge) { toast("Motor no disponible"); return; }
+    var label = action === "undo" ? "deshacer" : "rehacer";
+    var p;
     try {
-      if (frame.contentWindow && typeof frame.contentWindow.SketchbookBridge !== "undefined" && typeof frame.contentWindow.SketchbookBridge.redo === "function") {
-        frame.contentWindow.SketchbookBridge.redo();
-      } else {
-        postCommand("redo").catch(function () {});
-      }
-    } catch (e) { postCommand("redo").catch(function () {}); }
-  });
+      // Prefer the direct Bridge method (sync, updates the engine UI), fall
+      // back to the async command map.
+      p = typeof bridge[action] === "function" ? bridge[action]() : bridge.execute(action);
+    } catch (e) {
+      console.error(action, e);
+      toast("No se pudo " + label);
+      refreshHistoryState();
+      return;
+    }
+    Promise.resolve(p).then(function (res) {
+      refreshHistoryState();
+      if (res === false) toast(action === "undo" ? "Nada que deshacer" : "Nada que rehacer");
+    }).catch(function (e) {
+      console.error(action, e);
+      toast("No se pudo " + label);
+      refreshHistoryState();
+    });
+  }
+
+  document.getElementById("undoBtn").addEventListener("click", function () { runHistory("undo"); });
+  document.getElementById("redoBtn").addEventListener("click", function () { runHistory("redo"); });
   document.getElementById("perspBtn").addEventListener("click", function () {
     try {
       if (frame.contentWindow && typeof frame.contentWindow.togglePersp === "function") {
@@ -569,34 +808,261 @@
   document.getElementById("exportObjBtn").addEventListener("click", function () { doExport("obj", "OBJ"); });
   document.getElementById("exportUsdBtn").addEventListener("click", function () { doExport("usdz", "USDZ"); });
 
+  // ---------- MD3 popovers: brush + view (migrated from floating panels) ----------
+  function engWin() { try { return frame.contentWindow; } catch (e) { return null; } }
+
+  // Click a button inside the engine (same-origin iframe) — the most reliable
+  // way to drive engine UI because it reuses the engine's own handlers.
+  function engClick(sel) {
+    var d = engDoc();
+    try {
+      var el = d && d.querySelector(sel);
+      if (el) { el.click(); return true; }
+    } catch (e) {}
+    return false;
+  }
+
+  function closePopovers(except) {
+    ["brushPop", "viewPop"].forEach(function (id) {
+      if (id === except) return;
+      var p = document.getElementById(id);
+      var b = document.getElementById(id === "brushPop" ? "brushBtn" : "viewBtn");
+      if (p && !p.classList.contains("hidden")) {
+        p.classList.add("hidden");
+        if (b) b.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  function togglePopover(btnId, popId) {
+    var p = document.getElementById(popId);
+    var b = document.getElementById(btnId);
+    if (!p) return;
+    var willOpen = p.classList.contains("hidden");
+    closePopovers(willOpen ? popId : null);
+    p.classList.toggle("hidden", !willOpen);
+    if (b) b.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    if (willOpen) syncBrushButtons(); // refresh labels when opening
+  }
+
+  document.getElementById("brushBtn").addEventListener("click", function (e) {
+    e.stopPropagation(); togglePopover("brushBtn", "brushPop");
+  });
+  document.getElementById("viewBtn").addEventListener("click", function (e) {
+    e.stopPropagation(); togglePopover("viewBtn", "viewPop");
+  });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || (!e.target.closest(".pop-anchor"))) closePopovers(null);
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePopovers(null); });
+
+  // --- Brush: color ---
+  document.querySelectorAll("#brushPop .swatch[data-c]").forEach(function (s) {
+    s.addEventListener("click", function () {
+      var c = s.dataset.c;
+      var d = engDoc();
+      try {
+        var sw = d && d.querySelector('#colors .cw[data-c="' + c + '"]');
+        if (sw) { sw.click(); }
+        else {
+          var sdk = engWin() && engWin().SketchbookSDK;
+          if (sdk && typeof sdk.setColor === "function") sdk.setColor(c);
+        }
+      } catch (e) {}
+      syncColorPicker(c);
+      var dot = document.getElementById("brushColorDot");
+      if (dot) dot.style.background = c;
+    });
+  });
+  var brushColorInput = document.getElementById("brushColorInput");
+  if (brushColorInput) {
+    brushColorInput.addEventListener("input", function () {
+      var c = brushColorInput.value;
+      var d = engDoc();
+      try {
+        var inp = d && d.getElementById("cpick");
+        if (inp) { inp.value = c; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+        else {
+          var sdk = engWin() && engWin().SketchbookSDK;
+          if (sdk && typeof sdk.setColor === "function") sdk.setColor(c);
+        }
+      } catch (e) {}
+      var dot = document.getElementById("brushColorDot");
+      if (dot) dot.style.background = c;
+      syncColorPicker(null);
+    });
+  }
+
+  // --- Brush: size / opacity (drive the engine's own globals so its
+  // floating panel previews stay in sync too) ---
+  function setBrushSize(v) {
+    v = Math.max(1, Math.min(20, Math.round(+v || 1)));
+    var w = engWin();
+    try {
+      if (w && typeof w._applySize === "function") w._applySize(v);
+      else if (w && typeof w.brushSz !== "undefined") w.brushSz = v;
+    } catch (e) {}
+    var lbl = document.getElementById("brushSizeLbl");
+    if (lbl) lbl.textContent = v;
+    markActive("#brushPop .sz-chip", "data-sz", v);
+    try { if (w && w.__tkReportState) w.__tkReportState(); } catch (e) {}
+  }
+  function setBrushOpacity(v) {
+    v = Math.max(10, Math.min(100, Math.round(+v || 95)));
+    var w = engWin();
+    try {
+      if (w && typeof w._applyOpacity === "function") w._applyOpacity(v);
+      else if (w && typeof w.brushOp !== "undefined") w.brushOp = v / 100;
+    } catch (e) {}
+    var lbl = document.getElementById("brushOpacityLbl");
+    if (lbl) lbl.textContent = v;
+    markActive("#brushPop .op-chip", "data-op", v);
+    try { if (w && w.__tkReportState) w.__tkReportState(); } catch (e) {}
+  }
+
+  var sizeRange = document.getElementById("brushSizeRange");
+  if (sizeRange) sizeRange.addEventListener("input", function () { setBrushSize(sizeRange.value); });
+  var opRange = document.getElementById("brushOpacityRange");
+  if (opRange) opRange.addEventListener("input", function () { setBrushOpacity(opRange.value); });
+  document.querySelectorAll("#brushPop .sz-chip").forEach(function (c) {
+    c.addEventListener("click", function () { setBrushSize(c.dataset.sz); });
+  });
+  document.querySelectorAll("#brushPop .op-chip").forEach(function (c) {
+    c.addEventListener("click", function () { setBrushOpacity(c.dataset.op); });
+  });
+
+  // --- Brush: modes (flat / smooth / velocity) — click the engine's own
+  // toggles so its floating panel buttons stay visually in sync ---
+  [["flatChip", "#sflat"], ["smoothChip", "#ssmooth"], ["velChip", "#svel"]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (!el) return;
+    el.addEventListener("click", function () {
+      if (!engClick(pair[1])) {
+        // fallback: flip the engine global directly
+        var w = engWin();
+        try {
+          if (pair[0] === "flatChip" && w && typeof w.flatBrush !== "undefined") w.flatBrush = !w.flatBrush;
+          if (pair[0] === "smoothChip" && w && typeof w.smoothingOn !== "undefined") w.smoothingOn = !w.smoothingOn;
+          if (pair[0] === "velChip" && w && typeof w.velocityTaper !== "undefined") w.velocityTaper = !w.velocityTaper;
+        } catch (e) {}
+      }
+      setTimeout(syncBrushButtons, 60);
+    });
+  });
+
+  // --- View: camera presets ---
+  var viewAllBtn = document.getElementById("viewAllBtn");
+  if (viewAllBtn) viewAllBtn.addEventListener("click", function () {
+    var w = engWin();
+    try { if (w && typeof w.resetView === "function") w.resetView(); } catch (e) {}
+    closePopovers(null);
+  });
+  var viewFrontBtn = document.getElementById("viewFrontBtn");
+  if (viewFrontBtn) viewFrontBtn.addEventListener("click", function () {
+    var w = engWin();
+    try { if (w && typeof w.alignCameraToFace === "function") w.alignCameraToFace(); } catch (e) {}
+    closePopovers(null);
+  });
+  var viewResetBtn = document.getElementById("viewResetBtn");
+  if (viewResetBtn) viewResetBtn.addEventListener("click", function () {
+    if (!engClick("#nav-reset")) {
+      var w = engWin();
+      try { if (w && typeof w.resetView === "function") w.resetView(); } catch (e) {}
+    }
+    closePopovers(null);
+  });
+  var viewPlaneBtn = document.getElementById("viewPlaneBtn");
+  if (viewPlaneBtn) viewPlaneBtn.addEventListener("click", function () {
+    // cycle the drawing plane through Front → Top → Side
+    var order = ["xz", "xy", "yz"];
+    var d = engDoc();
+    var cur = "xz";
+    try {
+      var active = d && d.querySelector("#plane-row [data-plane].on");
+      if (active) cur = active.dataset.plane;
+    } catch (e) {}
+    var next = order[(order.indexOf(cur) + 1) % order.length];
+    if (!engClick('#plane-row [data-plane="' + next + '"]')) {
+      var w = engWin();
+      try { if (w && w._applySurfType) w.curPlane = next; } catch (e) {}
+    }
+    markActive("#planeChips .chip", "data-plane", next);
+    setTimeout(syncBrushButtons, 60);
+  });
+
+  // --- Gizmo controls (from the engine's CONTROL panel) ---
+  [["gizResetBtn", "#greset"], ["gizSnapBtn", "#gsnap"], ["gizFaceBtn", "#gface"],
+   ["gizLocalBtn", "#glocal"], ["gizAxsBtn", "#gc-axmode"]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (!el) return;
+    el.addEventListener("click", function () {
+      if (!engClick(pair[1])) toast("Gizmo no disponible");
+      else if (pair[0] === "gizSnapBtn" || pair[0] === "gizLocalBtn" || pair[0] === "gizAxsBtn") {
+        setTimeout(function () {
+          var on = engOn(pair[1]);
+          el.classList.toggle("active", on);
+        }, 60);
+      }
+    });
+  });
+
+  // --- Drawing plane + surface presets ---
+  document.querySelectorAll("#planeChips .chip[data-plane]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      if (engClick('#plane-row [data-plane="' + c.dataset.plane + '"]')) {
+        markActive("#planeChips .chip", "data-plane", c.dataset.plane);
+      } else toast("Plano no disponible");
+    });
+  });
+  document.querySelectorAll("#surfChips .chip[data-surf]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      var w = engWin();
+      var ok = false;
+      try {
+        if (w && typeof w._applySurfType === "function") { w._applySurfType(c.dataset.surf); ok = true; }
+      } catch (e) {}
+      if (!ok && !engClick('[data-surf="' + c.dataset.surf + '"]')) { toast("Superficie no disponible"); return; }
+      markActive("#surfChips .chip", "data-surf", c.dataset.surf);
+    });
+  });
+
   function currentName() {
     var p = projects.find(function (x) { return x.id === currentId; });
     return p ? p.name : "feathcraft";
   }
 
-  function saveCurrent() {
-    if (!currentId) return;
+  function saveCurrent(silent) {
+    if (!currentId) return Promise.resolve();
     var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
     if (sdk && typeof sdk.saveProjectAs === "function") {
-      sdk.saveProjectAs(currentName()).then(function (res) {
+      return sdk.saveProjectAs(currentName()).then(function (res) {
         var p = projects.find(function (x) { return x.id === currentId; });
         if (p && res && res.data) { p.data = res.data; p.updatedAt = Date.now(); saveProjects(); }
-        toast("Guardado");
-      }).catch(function () { toast("Error al guardar"); });
+        if (!silent) toast("Guardado");
+      }).catch(function () { if (!silent) toast("Error al guardar"); });
     } else {
-      toast("Error al guardar");
+      if (!silent) toast("Error al guardar");
+      return Promise.resolve();
     }
   }
 
+  // Per-project autosave (managed mode disables the engine's shared sk3d_auto).
+  setInterval(function () {
+    if (!currentId) return;
+    var editor = document.getElementById("editor");
+    if (editor && !editor.classList.contains("hidden")) saveCurrent(true);
+  }, 30000);
+
   document.getElementById("backBtn").addEventListener("click", function () {
-    if (currentId) {
-      // autosave before leaving
-      postCommand("saveProject", { name: currentName() }).then(function (res) {
-        var p = projects.find(function (x) { return x.id === currentId; });
-        if (p && res && res.data) { p.data = res.data; p.updatedAt = Date.now(); saveProjects(); }
-      }).catch(function () {});
+    var leavingId = currentId;
+    if (leavingId) {
+      // Save before tearing down the engine iframe.
+      saveCurrent(true).catch(function () {}).then(function () {
+        if (currentId === leavingId) showDesktop();
+      });
+    } else {
+      showDesktop();
     }
-    showDesktop();
   });
 
   // ---------- library events ----------
@@ -677,7 +1143,7 @@
       btn.className = "sheet-btn" + (currentLang() === l ? " active" : "");
       btn.textContent = l === "es" ? t("spanish") : t("english");
       btn.addEventListener("click", function () {
-        localStorage.setItem("feathcraft_language", l);
+        setSetting("language", l);
         applyLang();
         renderSettings();
         toast(t("saved"));
@@ -715,6 +1181,10 @@
   });
 
   // ---------- init ----------
-  applyLang();
-  render();
+  loadSettings().then(function () {
+    // re-apply persisted theme/language once Rust settings are in
+    applyTheme(currentTheme());
+    applyLang();
+    render();
+  });
 })();
