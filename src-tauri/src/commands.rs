@@ -104,7 +104,9 @@ pub fn write_project(app: tauri::AppHandle, mut project: Project) -> Result<(), 
         }
     }
     let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
-    fs::write(&path, json).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, &json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     Ok(())
 }
 

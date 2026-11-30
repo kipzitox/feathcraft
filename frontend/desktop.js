@@ -161,26 +161,44 @@
       return Promise.resolve(list);
     } catch (e) { return Promise.resolve([]); }
   }
+  function _projectPayload(p) {
+    return {
+      id: p.id, name: p.name, updatedAt: p.updatedAt,
+      data: p.data == null ? null : p.data,
+      favorite: !!p.favorite, trashed: !!p.trashed,
+    };
+  }
+
+  function saveProjectRecord(p) {
+    if (!p) return Promise.resolve();
+    if (TAURI) {
+      return TAURI.invoke("write_project", { project: _projectPayload(p) }).catch(function (e) {
+        console.error("write_project", e);
+        throw e;
+      });
+    }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(projects)); } catch (e) {}
+    return Promise.resolve();
+  }
+
   function saveProjects() {
     if (TAURI) {
       var currentIds = new Set(projects.map(function (p) { return p.id; }));
-      projects.forEach(function (p) {
-        // data:null => metadata-only update; Rust preserves existing scene data.
-        TAURI.invoke("write_project", { project: {
-          id: p.id, name: p.name, updatedAt: p.updatedAt,
-          data: p.data == null ? null : p.data,
-          favorite: !!p.favorite, trashed: !!p.trashed,
-        } }).catch(function (e) { console.error("write_project", e); });
+      var writes = projects.map(function (p) {
+        return TAURI.invoke("write_project", { project: _projectPayload(p) }).catch(function (e) {
+          console.error("write_project", e);
+        });
       });
       knownProjectIds.forEach(function (id) {
         if (!currentIds.has(id)) {
-          TAURI.invoke("delete_project", { id: id }).catch(function (e) { console.error("delete_project", e); });
+          writes.push(TAURI.invoke("delete_project", { id: id }).catch(function (e) { console.error("delete_project", e); }));
         }
       });
       knownProjectIds = currentIds;
-      return;
+      return Promise.all(writes).then(function () {});
     }
     try { localStorage.setItem(STORE_KEY, JSON.stringify(projects)); } catch (e) {}
+    return Promise.resolve();
   }
   function uid() { return "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
@@ -310,24 +328,57 @@
     openSheet(p.name, items);
   }
 
-  function renameProject(id) {
-    var p = projects.find(function (x) { return x.id === id; });
-    if (!p) return;
-    sheetTitle.textContent = "Renombrar";
+  function promptProjectName(title, initial, confirmLabel, onConfirm) {
+    sheetTitle.textContent = title;
     sheetBody.innerHTML = "";
     var input = document.createElement("input");
     input.className = "sheet-input";
-    input.value = p.name;
+    input.value = initial || "";
+    input.placeholder = "Nombre del proyecto";
+    input.maxLength = 80;
     sheetBody.appendChild(input);
+    var row = document.createElement("div");
+    row.style.display = "flex";
+    row.style.gap = "8px";
+    row.style.justifyContent = "flex-end";
+    row.style.marginTop = "12px";
+    var cancel = document.createElement("button");
+    cancel.className = "btn btn-ghost";
+    cancel.textContent = "Cancelar";
     var btn = document.createElement("button");
     btn.className = "btn btn-primary";
-    btn.textContent = "Guardar";
-    sheetBody.appendChild(btn);
-    btn.addEventListener("click", function () {
-      p.name = input.value.trim() || "Sin título";
-      saveProjects(); render(); closeSheet();
+    btn.textContent = confirmLabel || "Guardar";
+    row.appendChild(cancel);
+    row.appendChild(btn);
+    sheetBody.appendChild(row);
+
+    function submit() {
+      var name = input.value.trim() || "Sin título";
+      closeSheet();
+      onConfirm(name);
+    }
+    cancel.addEventListener("click", closeSheet);
+    btn.addEventListener("click", submit);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); submit(); }
+      if (e.key === "Escape") { e.preventDefault(); closeSheet(); }
     });
-    input.focus();
+    sheetBackdrop.classList.remove("hidden");
+    setTimeout(function () { input.focus(); input.select(); }, 30);
+  }
+
+  function renameProject(id) {
+    var p = projects.find(function (x) { return x.id === id; });
+    if (!p) return;
+    promptProjectName("Renombrar proyecto", p.name, "Guardar", function (name) {
+      p.name = name;
+      p.updatedAt = Date.now();
+      if (currentId === p.id) {
+        var titleEl = document.getElementById("editorTitle");
+        if (titleEl) titleEl.textContent = p.name;
+      }
+      saveProjectRecord(p).catch(function () {}).then(function () { render(); });
+    });
   }
 
   // ---------- editor / engine bridge ----------
@@ -361,14 +412,21 @@
     }
   }
 
-  function newProject() {
-    var p = { id: uid(), name: "Sin título", updatedAt: Date.now(), data: {}, favorite: false, trashed: false };
+  function createProjectWithName(name) {
+    var p = { id: uid(), name: name || "Sin título", updatedAt: Date.now(), data: {}, favorite: false, trashed: false };
     projects.unshift(p);
-    saveProjects();
     currentId = p.id;
     document.getElementById("editorTitle").textContent = p.name;
     showEditor();
     startEngine({});
+    saveProjectRecord(p).catch(function (e) { console.error("save new project", e); });
+    render();
+  }
+
+  function newProject() {
+    promptProjectName("Nuevo proyecto", "", "Crear", function (name) {
+      createProjectWithName(name);
+    });
   }
 
   function startEngine(sceneData) {
@@ -389,8 +447,16 @@
         setWhiteBg();
         var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
         if (sdk && typeof sdk.loadProject === "function") {
-          sdk.loadProject(sceneData || {}).then(function () { hideSpinner(); }).catch(function (err) { console.error("loadProject failed", err); hideSpinner(); });
+          sdk.loadProject(sceneData || {}).then(function () {
+            engineReady = true;
+            hideSpinner();
+          }).catch(function (err) {
+            console.error("loadProject failed", err);
+            engineReady = true;
+            hideSpinner();
+          });
         } else {
+          engineReady = true;
           hideSpinner();
         }
         // safety net: never leave the spinner stuck
@@ -1210,13 +1276,30 @@
 
   function saveCurrent(silent) {
     if (!currentId) return Promise.resolve();
+    if (!engineReady) {
+      if (!silent) toast("El motor aún está cargando");
+      return Promise.resolve();
+    }
     var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
-    if (sdk && typeof sdk.saveProjectAs === "function") {
-      return sdk.saveProjectAs(currentName()).then(function (res) {
+    var saveFn = sdk && typeof sdk.saveProject === "function"
+      ? sdk.saveProject()
+      : (sdk && typeof sdk.saveProjectAs === "function" ? sdk.saveProjectAs(currentName()) : null);
+    if (saveFn && typeof saveFn.then === "function") {
+      return saveFn.then(function (res) {
         var p = projects.find(function (x) { return x.id === currentId; });
-        if (p && res && res.data) { p.data = res.data; p.updatedAt = Date.now(); saveProjects(); }
+        var data = res && res.data ? res.data : (res && res.result && res.result.data ? res.result.data : null);
+        if (p && data) {
+          p.data = data;
+          p.updatedAt = Date.now();
+          return saveProjectRecord(p).then(function () {
+            if (!silent) toast("Guardado");
+          });
+        }
         if (!silent) toast("Guardado");
-      }).catch(function () { if (!silent) toast("Error al guardar"); });
+      }).catch(function (e) {
+        console.error("saveCurrent", e);
+        if (!silent) toast("Error al guardar");
+      });
     } else {
       if (!silent) toast("Error al guardar");
       return Promise.resolve();
@@ -1230,6 +1313,17 @@
     if (editor && !editor.classList.contains("hidden")) saveCurrent(true);
   }, 30000);
 
+  function flushCurrentSave() {
+    if (!currentId) return;
+    var editor = document.getElementById("editor");
+    if (editor && !editor.classList.contains("hidden")) saveCurrent(true);
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushCurrentSave();
+  });
+  window.addEventListener("pagehide", flushCurrentSave);
+  window.addEventListener("beforeunload", flushCurrentSave);
+
   document.getElementById("backBtn").addEventListener("click", function () {
     var leavingId = currentId;
     if (leavingId) {
@@ -1241,6 +1335,16 @@
       showDesktop();
     }
   });
+
+  var editorTitleEl = document.getElementById("editorTitle");
+  if (editorTitleEl) {
+    editorTitleEl.addEventListener("click", function () {
+      if (currentId) renameProject(currentId);
+    });
+    editorTitleEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (currentId) renameProject(currentId); }
+    });
+  }
 
   // ---------- library events ----------
   document.getElementById("newFab").addEventListener("click", newProject);
@@ -1260,19 +1364,23 @@
     });
   });
 
-  document.getElementById("importInput").addEventListener("change", function (e) {
+    document.getElementById("importInput").addEventListener("change", function (e) {
     var file = e.target.files && e.target.files[0];
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
       try {
         var data = JSON.parse(reader.result);
-        var p = { id: uid(), name: file.name.replace(/\.(sk3d|json)$/i, ""), updatedAt: Date.now(), data: data, favorite: false, trashed: false };
-        projects.unshift(p); saveProjects();
+        var name = file.name.replace(/\.(sk3d|json)$/i, "") || "Proyecto importado";
+        var p = { id: uid(), name: name, updatedAt: Date.now(), data: data, favorite: false, trashed: false };
+        projects.unshift(p);
         currentId = p.id;
         document.getElementById("editorTitle").textContent = p.name;
-        showEditor(); startEngine(data);
-      } catch (err) { toast("Archivo inválido"); }
+        showEditor();
+        startEngine(data);
+        saveProjectRecord(p).catch(function (err) { console.error("save imported project", err); });
+        render();
+      } catch (err) { console.error("import", err); toast("Archivo inválido"); }
     };
     reader.readAsText(file);
     e.target.value = "";
