@@ -59,7 +59,7 @@ function panUnproject(sx,sy){
   return origin.clone().addScaledVector(dir,t);
 }
 function resetGesture(){cam.active=false;cam.panActive=false;lastPD=null;threeFingerPan=false;tf3Anchor=null;_twoFingerLock='none';_touchDragMode=null;_dragSelectMode=null;}
-function cancelDraw(){if(isDrawing){isDrawing=false;rawPts=[];smoothPts=[];velHistory=[];lazyPos=null;_drawTouchId=null;prevLine.visible=false;_prevGeo.setDrawRange(0,0);}; _touchDragMode=null;_dragSelectMode=null;}
+function cancelDraw(){if(isDrawing){isDrawing=false;rawPts=[];smoothPts=[];velHistory=[];lazyPos=null;_drawTouchId=null;if(typeof _clearPrev==='function')_clearPrev();else{if(typeof prevGroup!=='undefined')prevGroup.visible=false;} _touchDragMode=null;_dragSelectMode=null;}}
 function startOrbit(e){const p=ppos(e);cam.active=true;cam.sx=p.x;cam.sy=p.y;cam.st=cam.theta;cam.sp=cam.phi;
   // Ortho auto-return: any manual orbit snaps back to perspective
   if(useOrtho)setOrtho(false);
@@ -349,7 +349,7 @@ function onUp(e){
     }
     finStroke();
   }
-  else if(wasDraw){isDrawing=false;_drawTouchId=null;rawPts=[];smoothPts=[];velHistory=[];lazyPos=null;prevLine.visible=false;_prevGeo.setDrawRange(0,0);}
+  else if(wasDraw){isDrawing=false;_drawTouchId=null;rawPts=[];smoothPts=[];velHistory=[];lazyPos=null;if(typeof _clearPrev==='function')_clearPrev();else{if(typeof prevGroup!=='undefined')prevGroup.visible=false;}}
   // Pan/orbit modes are now sticky — user must manually switch back via buttons or keyboard
 }
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
