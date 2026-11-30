@@ -89,7 +89,7 @@ function _undoBody() {
       sorted.sort(function (x, y) { return x.idx - y.idx; });
       sorted.forEach(function (item) { scene.add(item.s.mesh); strokes.splice(item.idx, 0, item.s); });
       _redoStack.push(a);
-      showMergeLayerRow(strokes.some(function (s) { return s.layer === 3; }));
+      showMergeLayerRow(typeof getLayerCount === 'function' ? getLayerCount() > 1 && strokes.some(function (s) { return s.layer === getLayerCount() - 1; }) : strokes.some(function (s) { return s.layer === 3; }));
       applyLayerVisibility();
       markDirty();
       return;
@@ -167,6 +167,7 @@ function clearAll() {
     s.mesh.traverse(function (c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
   }
   redoStack.length = 0;
+  _redoStack.length = 0;
   _undoStack.length = 0;
   markDirty();
   emitHistory();

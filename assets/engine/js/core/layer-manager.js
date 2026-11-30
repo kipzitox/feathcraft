@@ -1,36 +1,159 @@
-// ── LayerManager — layer state, visibility, merge ───────────────
-// Owns: activeLayer, layerVisible, setActiveLayer, setLayerVisible,
-//   applyLayerVisibility, showMergeLayerRow, mergeLayer
+// ── LayerManager — dynamic layers, visibility, merge ─────────────
+// Owns: activeLayer, layerVisible, layerNames, layerColors,
+//   setActiveLayer, setLayerVisible, addLayer, deleteLayer,
+//   getLayerCount, applyLayerVisibility, showMergeLayerRow, mergeLayer
 // Dependencies (global): strokes, scene, markDirty, toast,
-//   _undoStack, _redoStack, redoStack, document.getElementById
+//   _undoStack, _redoStack, redoStack, document, THREE,
+//   buildTube, buildCap
 
+var DEFAULT_LAYER_COLORS = ['#b03020', '#1a1a2e', '#1a9940', '#8b5cf6', '#f59e0b', '#06b6d4', '#ec4899', '#84cc16'];
 var activeLayer = 0;
 var layerVisible = [true, true, true, true];
+var layerNames = ['Capa 1', 'Capa 2', 'Capa 3', 'Fusionada'];
+var layerColors = DEFAULT_LAYER_COLORS.slice(0, 4);
+
+function getLayerCount() { return layerVisible.length; }
+
+function _ensureLayerArrays() {
+  var n = getLayerCount();
+  while (layerNames.length < n) layerNames.push('Capa ' + (layerNames.length + 1));
+  while (layerColors.length < n) layerColors.push(DEFAULT_LAYER_COLORS[layerColors.length % DEFAULT_LAYER_COLORS.length]);
+  if (layerNames.length > n) layerNames.length = n;
+  if (layerColors.length > n) layerColors.length = n;
+}
+
+function emitLayerChanged() {
+  _ensureLayerArrays();
+  if (window.SketchbookEventBus) {
+    window.SketchbookEventBus.emit('layerChanged', {
+      activeLayer: activeLayer,
+      layerVisible: layerVisible.slice(),
+      layerNames: layerNames.slice(),
+      layerColors: layerColors.slice(),
+      layerCount: getLayerCount()
+    });
+  }
+}
 
 function setActiveLayer(i) {
+  i = Math.max(0, Math.min(getLayerCount() - 1, i | 0));
   activeLayer = i;
-  [0, 1, 2, 3].forEach(function (j) {
+  for (var j = 0; j < getLayerCount(); j++) {
     var tb = document.getElementById('tb-lrow' + j);
     if (tb) tb.classList.toggle('active', j === i);
-  });
-  var dotColors = ['#b03020', '#1a1a2e', '#1a9940', '#8b5cf6'];
+  }
   var dot = document.getElementById('pb-layer-dot');
-  if (dot) dot.style.background = dotColors[i] || '#1a1a2e';
+  if (dot) dot.style.background = layerColors[i] || '#1a1a2e';
+  emitLayerChanged();
 }
 
 function setLayerVisible(i, v) {
-  layerVisible[i] = v;
+  if (i < 0 || i >= getLayerCount()) return;
+  layerVisible[i] = !!v;
   var tbeye = document.getElementById('tb-leye' + i);
-  if (tbeye) { tbeye.textContent = v ? '◉' : '○'; tbeye.classList.toggle('vis', v); }
+  if (tbeye) { tbeye.textContent = v ? '◉' : '○'; tbeye.classList.toggle('vis', !!v); }
   applyLayerVisibility();
+  emitLayerChanged();
+}
+
+function ensureLayerCount(min) {
+  while (getLayerCount() < min) addLayer();
 }
 
 function applyLayerVisibility() {
+  var maxLayer = -1;
+  strokes.forEach(function (s) { var l = s.layer != null ? s.layer : 1; if (l > maxLayer) maxLayer = l; });
+  if (maxLayer >= getLayerCount()) ensureLayerCount(maxLayer + 1);
+  var n = getLayerCount();
   strokes.forEach(function (s) {
     var layer = s.layer != null ? s.layer : 1;
+    if (layer < 0) layer = 0;
+    if (layer >= n) layer = n - 1;
     s.mesh.visible = layerVisible[layer] !== false;
   });
   markDirty();
+}
+
+function addLayer(name) {
+  var idx = getLayerCount();
+  var color = DEFAULT_LAYER_COLORS[idx % DEFAULT_LAYER_COLORS.length];
+  var base = name;
+  if (!base) {
+    var n = 1;
+    while (layerNames.indexOf('Capa ' + n) !== -1) n++;
+    base = 'Capa ' + n;
+  }
+  layerVisible.push(true);
+  layerNames.push(base);
+  layerColors.push(color);
+  emitLayerChanged();
+  return idx;
+}
+
+function deleteLayer(i) {
+  var n = getLayerCount();
+  if (n <= 1) { if (typeof toast === 'function') toast('No se puede eliminar la última capa'); return false; }
+  i = i | 0;
+  if (i < 0 || i >= n) return false;
+
+  // Remove strokes on deleted layer from scene and strokes array
+  var removed = [];
+  for (var si = strokes.length - 1; si >= 0; si--) {
+    var s = strokes[si];
+    var sl = s.layer != null ? s.layer : 1;
+    if (sl === i) {
+      removed.push(s);
+      if (s.mesh) scene.remove(s.mesh);
+      strokes.splice(si, 1);
+    }
+  }
+
+  // Reindex strokes above deleted layer
+  strokes.forEach(function (s) {
+    var sl = s.layer != null ? s.layer : 1;
+    if (sl > i) s.layer = sl - 1;
+  });
+
+  // Fix undo stack layer references (best-effort)
+  if (typeof _undoStack !== 'undefined') {
+    _undoStack.forEach(function (a) { _fixActionLayerRef(a, i); });
+  }
+  if (typeof _redoStack !== 'undefined') {
+    _redoStack.forEach(function (a) { _fixActionLayerRef(a, i); });
+  }
+
+  layerVisible.splice(i, 1);
+  layerNames.splice(i, 1);
+  layerColors.splice(i, 1);
+
+  if (activeLayer >= getLayerCount()) activeLayer = getLayerCount() - 1;
+  else if (activeLayer > i) activeLayer = activeLayer - 1;
+  if (activeLayer < 0) activeLayer = 0;
+
+  applyLayerVisibility();
+  markDirty();
+  emitLayerChanged();
+  if (typeof toast === 'function') toast('Capa eliminada');
+  return true;
+}
+
+function _fixActionLayerRef(a, deletedIdx) {
+  if (!a) return;
+  function fixStroke(s) {
+    if (s && s.layer != null) {
+      if (s.layer === deletedIdx) s.layer = Math.max(0, deletedIdx - 1);
+      else if (s.layer > deletedIdx) s.layer = s.layer - 1;
+    }
+  }
+  if (a.stroke) fixStroke(a.stroke);
+  if (a.mergedStroke) fixStroke(a.mergedStroke);
+  if (Array.isArray(a.origStrokes)) a.origStrokes.forEach(fixStroke);
+  if (Array.isArray(a.replacedMerged)) a.replacedMerged.forEach(fixStroke);
+  if (Array.isArray(a.strokes)) a.strokes.forEach(fixStroke);
+  if (a.srcLayer != null) {
+    if (a.srcLayer === deletedIdx) a.srcLayer = Math.max(0, deletedIdx - 1);
+    else if (a.srcLayer > deletedIdx) a.srcLayer = a.srcLayer - 1;
+  }
 }
 
 function showMergeLayerRow(show) {
@@ -39,8 +162,11 @@ function showMergeLayerRow(show) {
 }
 
 function mergeLayer(srcLayer) {
+  var n = getLayerCount();
+  var target = n - 1; // merge into last layer (Fusionada by default)
+  if (srcLayer === target) { if (typeof toast === 'function') toast('Selecciona otra capa'); return; }
   var toMerge = strokes.filter(function (s) { return (s.layer != null ? s.layer : 1) === srcLayer; });
-  if (!toMerge.length) { toast('Nothing on layer'); return; }
+  if (!toMerge.length) { if (typeof toast === 'function') toast('Nada en la capa'); return; }
 
   var mergedGroup = new THREE.Group();
   toMerge.forEach(function (s) {
@@ -57,10 +183,10 @@ function mergeLayer(srcLayer) {
   mergedGroup.matrixAutoUpdate = false;
   mergedGroup.updateMatrix();
 
-  var replacedMerged = strokes.filter(function (s) { return s.layer === 3; });
+  var replacedMerged = strokes.filter(function (s) { return s.layer === target; });
   replacedMerged.forEach(function (s) {
     var idx = strokes.indexOf(s);
-    if (idx > -1) { strokes.splice(idx, 1); }
+    if (idx > -1) strokes.splice(idx, 1);
     scene.remove(s.mesh);
   });
 
@@ -74,7 +200,7 @@ function mergeLayer(srcLayer) {
 
   scene.add(mergedGroup);
   var mergeColor = toMerge[0] ? toMerge[0].color : '#1a1a2e';
-  var mergedStroke = { pts: [new THREE.Vector3()], vels: [0], color: mergeColor, sz: 1, op: 1, flat: false, layer: 3, mesh: mergedGroup, _depthKey: '' };
+  var mergedStroke = { pts: [new THREE.Vector3()], vels: [0], color: mergeColor, sz: 1, op: 1, flat: false, layer: target, mesh: mergedGroup, _depthKey: '' };
   strokes.push(mergedStroke);
 
   _undoStack.push({ type: 'merge_layer', srcLayer: srcLayer, origStrokes: toMerge, savedOrigIndices: savedOrigIndices, mergedStroke: mergedStroke, replacedMerged: replacedMerged });
@@ -84,10 +210,11 @@ function mergeLayer(srcLayer) {
   showMergeLayerRow(true);
   applyLayerVisibility();
   markDirty();
-  toast('Merged to layer 3');
+  emitLayerChanged();
+  if (typeof toast === 'function') toast('Fusionado');
 }
 
-// ── Layer popover IIFE (DOM bindings) ──────────────────────────
+// ── Legacy engine DOM bindings (tolerant to missing elements) ──
 [0, 1, 2, 3].forEach(function (i) {
   var tblb = document.getElementById('tb-lrow' + i);
   if (tblb) tblb.addEventListener('click', function (e) {
@@ -101,7 +228,6 @@ function mergeLayer(srcLayer) {
   if (tbmerge) tbmerge.addEventListener('click', function (e) { e.stopPropagation(); mergeLayer(i); });
 });
 
-// Topbar LAYERS button IIFE
 (function () {
   var btn = document.getElementById('blayers');
   var pop = document.getElementById('layers-pop');

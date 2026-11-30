@@ -503,9 +503,13 @@
       case "projectLoaded":
         document.getElementById("engineLoading").classList.add("hidden");
         refreshHistoryState();
+        syncPanelsBtn();
         break;
       case "historyChanged":
         updateHistoryState(data);
+        break;
+      case "layerChanged":
+        syncLayerUI(data);
         break;
       case "toolChanged":
         syncToolButtons(data && data.tool);
@@ -577,10 +581,16 @@
     // current size / opacity = preset marked .cur
     var sz = d.querySelector("[data-sz].cur");
     var op = d.querySelector("[data-op].cur");
-    var szLbl = document.getElementById("brushSizeLbl");
-    var opLbl = document.getElementById("brushOpacityLbl");
-    if (szLbl) szLbl.textContent = sz ? sz.dataset.sz : (readEngVar("brushSz", "1"));
-    if (opLbl) opLbl.textContent = op ? op.dataset.op : String(Math.round((readEngVar("brushOp", 0.95) * 100)));
+    var sizeVal = sz ? sz.dataset.sz : (readEngVar("brushSz", "1"));
+    var opVal = op ? op.dataset.op : String(Math.round((readEngVar("brushOp", 0.95) * 100)));
+    ["brushSizeLbl", "sideBrushSizeLbl"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = sizeVal; });
+    ["brushOpacityLbl", "sideBrushOpacityLbl"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = opVal; });
+    ["brushSizeRange", "sideBrushSize"].forEach(function (id) { var el = document.getElementById(id); if (el && document.activeElement !== el) el.value = sizeVal; });
+    ["brushOpacityRange", "sideBrushOpacity"].forEach(function (id) { var el = document.getElementById(id); if (el && document.activeElement !== el) el.value = opVal; });
+    setSliderPct("sideBrushSize", +sizeVal, 1, 20);
+    setSliderPct("sideBrushOpacity", +opVal, 10, 100);
+    markActive(".sz-chip", "data-sz", sizeVal);
+    markActive(".op-chip", "data-op", opVal);
   }
 
   // read a top-level engine variable (they live on the iframe's global)
@@ -621,24 +631,84 @@
       syncColorPicker(st.color);
     }
     if (st.size !== null && st.size !== undefined) {
-      var szLbl = document.getElementById("brushSizeLbl");
-      if (szLbl) szLbl.textContent = st.size;
-      var szSld = document.getElementById("brushSizeRange");
-      if (szSld && document.activeElement !== szSld) szSld.value = st.size;
-      markActive("#brushPop .sz-chip", "data-sz", st.size);
+      ["brushSizeLbl", "sideBrushSizeLbl"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = st.size; });
+      ["brushSizeRange", "sideBrushSize"].forEach(function (id) { var el = document.getElementById(id); if (el && document.activeElement !== el) el.value = st.size; });
+      setSliderPct("sideBrushSize", +st.size, 1, 20);
+      markActive(".sz-chip", "data-sz", st.size);
     }
     if (st.opacity !== null && st.opacity !== undefined) {
-      var opLbl = document.getElementById("brushOpacityLbl");
-      if (opLbl) opLbl.textContent = st.opacity;
-      var opSld = document.getElementById("brushOpacityRange");
-      if (opSld && document.activeElement !== opSld) opSld.value = st.opacity;
-      markActive("#brushPop .op-chip", "data-op", st.opacity);
+      ["brushOpacityLbl", "sideBrushOpacityLbl"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = st.opacity; });
+      ["brushOpacityRange", "sideBrushOpacity"].forEach(function (id) { var el = document.getElementById(id); if (el && document.activeElement !== el) el.value = st.opacity; });
+      setSliderPct("sideBrushOpacity", +st.opacity, 10, 100);
+      markActive(".op-chip", "data-op", st.opacity);
     }
     if (st.flat !== undefined && st.flat !== null) setChipState("flatChip", !!st.flat);
     if (st.smooth !== undefined && st.smooth !== null) setChipState("smoothChip", !!st.smooth);
     if (st.velocity !== undefined && st.velocity !== null) setChipState("velChip", !!st.velocity);
     if (st.plane) markActive("#planeChips .chip", "data-plane", st.plane);
     if (st.surf) markActive("#surfChips .chip", "data-surf", st.surf);
+    if (st.activeLayer !== undefined && st.activeLayer !== null || st.layerVisible) {
+      syncLayerUI({ activeLayer: st.activeLayer, layerVisible: st.layerVisible, layerNames: st.layerNames, layerColors: st.layerColors, layerCount: st.layerCount });
+    }
+    if (st.sideOpen !== undefined && st.sideOpen !== null) {
+      var pbtn = document.getElementById("panelsBtn");
+      if (pbtn) { pbtn.classList.toggle("active", !!st.sideOpen); pbtn.setAttribute("aria-pressed", st.sideOpen ? "true" : "false"); }
+    }
+  }
+
+  function syncLayerUI(data) {
+    try {
+      var w = engWin();
+      var active = data && data.activeLayer !== undefined ? data.activeLayer : (w ? w.activeLayer : undefined);
+      var vis = data && data.layerVisible ? data.layerVisible : (w ? w.layerVisible : undefined);
+      var names = data && data.layerNames ? data.layerNames : (w ? w.layerNames : null);
+      var colors = data && data.layerColors ? data.layerColors : (w ? w.layerColors : null);
+      var count = data && data.layerCount ? data.layerCount : (vis ? vis.length : (names ? names.length : 0));
+      if (!count && w && typeof w.getLayerCount === "function") count = w.getLayerCount();
+      if (!count) count = 4;
+      if (active === undefined || active === null) active = 0;
+      if (!vis) vis = [];
+      if (!names) names = [];
+      if (!colors) colors = [];
+
+      var list = document.getElementById("layerList");
+      if (!list) return;
+
+      // rebuild if count changed
+      var existing = list.querySelectorAll(".layer-row").length;
+      if (existing !== count) {
+        list.innerHTML = "";
+        for (var i = 0; i < count; i++) {
+          var row = document.createElement("button");
+          row.className = "layer-row";
+          row.dataset.layer = String(i);
+          var dot = document.createElement("span");
+          dot.className = "layer-dot";
+          var nm = document.createElement("span");
+          nm.className = "layer-name";
+          var eye = document.createElement("span");
+          eye.className = "layer-vis";
+          eye.title = "Mostrar/ocultar";
+          row.appendChild(dot);
+          row.appendChild(nm);
+          row.appendChild(eye);
+          list.appendChild(row);
+        }
+      }
+
+      list.querySelectorAll(".layer-row").forEach(function (row) {
+        var i = parseInt(row.dataset.layer, 10);
+        row.classList.toggle("active", i === active);
+        var isVis = vis[i] !== false;
+        row.classList.toggle("layer-hidden", !isVis);
+        var dot = row.querySelector(".layer-dot");
+        if (dot) dot.style.background = colors[i] || ["#b03020","#1a1a2e","#1a9940","#8b5cf6"][i % 4];
+        var nm = row.querySelector(".layer-name");
+        if (nm) nm.textContent = names[i] || ("Capa " + (i + 1));
+        var eye = row.querySelector(".layer-vis");
+        if (eye) eye.textContent = isVis ? "◉" : "○";
+      });
+    } catch (e) {}
   }
 
   function markActive(sel, attr, value) {
@@ -696,41 +766,52 @@
   function refreshHistoryState() {
     try {
       var w = frame.contentWindow;
+      // Source of truth: engine globals (_undoStack/_redoStack). The
+      // SketchbookBridge CommandRegistry is a separate history system and
+      // does not track native engine actions (draw/erase/transform).
+      if (w && typeof w._undoStack !== "undefined") {
+        updateHistoryState({
+          canUndo: (w._undoStack && w._undoStack.length > 0) || false,
+          canRedo: (w._redoStack && w._redoStack.length > 0) || false
+        });
+        return;
+      }
       var bridge = w && w.SketchbookBridge;
       if (bridge && typeof bridge.canUndo === "function") {
         updateHistoryState({ canUndo: !!bridge.canUndo(), canRedo: !!bridge.canRedo() });
-        return;
-      }
-      var sdk = w && w.SketchbookSDK;
-      if (sdk && typeof sdk.canUndo === "function") {
-        updateHistoryState({ canUndo: !!sdk.canUndo(), canRedo: !!sdk.canRedo() });
       }
     } catch (e) { /* cross-origin guard */ }
   }
 
   function runHistory(action) {
-    var bridge = getEngineBridge();
-    if (!bridge) { toast("Motor no disponible"); return; }
+    var w = frame.contentWindow;
+    if (!w) { toast("Motor no disponible"); return; }
     var label = action === "undo" ? "deshacer" : "rehacer";
-    var p;
     try {
-      // Prefer the direct Bridge method (sync, updates the engine UI), fall
-      // back to the async command map.
-      p = typeof bridge[action] === "function" ? bridge[action]() : bridge.execute(action);
+      // Use engine globals directly - they track all native actions.
+      if (typeof w[action] === "function") {
+        w[action]();
+        refreshHistoryState();
+        return;
+      }
+      var bridge = w.SketchbookBridge;
+      if (bridge && typeof bridge[action] === "function") {
+        var p = bridge[action]();
+        Promise.resolve(p).then(function (res) {
+          refreshHistoryState();
+          if (res === false) toast(action === "undo" ? "Nada que deshacer" : "Nada que rehacer");
+        }).catch(function (e) {
+          console.error(action, e);
+          toast("No se pudo " + label);
+          refreshHistoryState();
+        });
+        return;
+      }
     } catch (e) {
       console.error(action, e);
       toast("No se pudo " + label);
-      refreshHistoryState();
-      return;
     }
-    Promise.resolve(p).then(function (res) {
-      refreshHistoryState();
-      if (res === false) toast(action === "undo" ? "Nada que deshacer" : "Nada que rehacer");
-    }).catch(function (e) {
-      console.error(action, e);
-      toast("No se pudo " + label);
-      refreshHistoryState();
-    });
+    refreshHistoryState();
   }
 
   document.getElementById("undoBtn").addEventListener("click", function () { runHistory("undo"); });
@@ -822,11 +903,17 @@
     return false;
   }
 
+  var POPOVERS = [
+    { pop: "brushPop", btn: "brushBtn" },
+    { pop: "viewPop", btn: "viewBtn" },
+    { pop: "layersPop", btn: "layersBtn" }
+  ];
+
   function closePopovers(except) {
-    ["brushPop", "viewPop"].forEach(function (id) {
-      if (id === except) return;
-      var p = document.getElementById(id);
-      var b = document.getElementById(id === "brushPop" ? "brushBtn" : "viewBtn");
+    POPOVERS.forEach(function (entry) {
+      if (entry.pop === except) return;
+      var p = document.getElementById(entry.pop);
+      var b = document.getElementById(entry.btn);
       if (p && !p.classList.contains("hidden")) {
         p.classList.add("hidden");
         if (b) b.setAttribute("aria-expanded", "false");
@@ -851,6 +938,86 @@
   document.getElementById("viewBtn").addEventListener("click", function (e) {
     e.stopPropagation(); togglePopover("viewBtn", "viewPop");
   });
+  var layersBtn = document.getElementById("layersBtn");
+  if (layersBtn) layersBtn.addEventListener("click", function (e) {
+    e.stopPropagation(); togglePopover("layersBtn", "layersPop");
+    if (!document.getElementById("layersPop").classList.contains("hidden")) syncLayerUI();
+  });
+
+  var layerList = document.getElementById("layerList");
+  if (layerList) {
+    layerList.addEventListener("click", function (e) {
+      var visBtn = e.target.closest ? e.target.closest(".layer-vis") : null;
+      var row = e.target.closest ? e.target.closest(".layer-row") : null;
+      if (!row) return;
+      var idx = parseInt(row.dataset.layer, 10);
+      if (isNaN(idx)) return;
+      var w = engWin();
+      if (visBtn) {
+        e.stopPropagation();
+        try {
+          var curVis = w && w.layerVisible ? w.layerVisible[idx] !== false : true;
+          if (w && typeof w.setLayerVisible === "function") w.setLayerVisible(idx, !curVis);
+          else if (w && w.layerVisible) { w.layerVisible[idx] = !curVis; if (typeof w.applyLayerVisibility === "function") w.applyLayerVisibility(); }
+        } catch (err) { console.error("layer vis", err); }
+        syncLayerUI();
+        try { if (w && w.__tkReportState) w.__tkReportState(); } catch (err) {}
+        return;
+      }
+      try {
+        if (w && typeof w.setActiveLayer === "function") w.setActiveLayer(idx);
+        else if (w) w.activeLayer = idx;
+      } catch (err) { console.error("layer select", err); }
+      syncLayerUI();
+      try { if (w && w.__tkReportState) w.__tkReportState(); } catch (err) {}
+    });
+  }
+  var addLayerBtn = document.getElementById("addLayerBtn");
+  if (addLayerBtn) addLayerBtn.addEventListener("click", function () {
+    var w = engWin();
+    try {
+      if (w && typeof w.addLayer === "function") {
+        var idx = w.addLayer();
+        if (typeof w.setActiveLayer === "function") w.setActiveLayer(idx);
+      }
+    } catch (e) { console.error("addLayer", e); }
+    syncLayerUI();
+    try { if (w && w.__tkReportState) w.__tkReportState(); } catch (e) {}
+  });
+  var delLayerBtn = document.getElementById("delLayerBtn");
+  if (delLayerBtn) delLayerBtn.addEventListener("click", function () {
+    var w = engWin();
+    try {
+      var idx = w && typeof w.activeLayer !== "undefined" ? w.activeLayer : 0;
+      var count = w && typeof w.getLayerCount === "function" ? w.getLayerCount() : (w && w.layerVisible ? w.layerVisible.length : 0);
+      if (count <= 1) { toast("No se puede eliminar la última capa"); return; }
+      if (w && typeof w.deleteLayer === "function") w.deleteLayer(idx);
+    } catch (e) { console.error("deleteLayer", e); }
+    syncLayerUI();
+    try { if (w && w.__tkReportState) w.__tkReportState(); } catch (e) {}
+  });
+  var panelsBtn = document.getElementById("panelsBtn");
+  function syncPanelsBtn() {
+    var btn = document.getElementById("panelsBtn");
+    if (!btn) return;
+    var w = engWin();
+    var open = true;
+    try { if (w && w._scState) open = !!w._scState.sideOpen; } catch (e) {}
+    btn.classList.toggle("active", open);
+    btn.setAttribute("aria-pressed", open ? "true" : "false");
+  }
+  if (panelsBtn) panelsBtn.addEventListener("click", function () {
+    var w = engWin();
+    try {
+      if (w && w._scState) {
+        w._scState.sideOpen = !w._scState.sideOpen;
+        if (typeof w.applySidecol === "function") w.applySidecol();
+        if (typeof w._saveScState === "function") w._saveScState();
+      }
+    } catch (e) {}
+    syncPanelsBtn();
+  });
+
   document.addEventListener("click", function (e) {
     if (!e.target.closest || (!e.target.closest(".pop-anchor"))) closePopovers(null);
   });
@@ -895,6 +1062,10 @@
 
   // --- Brush: size / opacity (drive the engine's own globals so its
   // floating panel previews stay in sync too) ---
+  function setSliderPct(id, val, min, max) {
+    var el = document.getElementById(id);
+    if (el) el.style.setProperty("--pct", (((val - min) / (max - min)) * 100) + "%");
+  }
   function setBrushSize(v) {
     v = Math.max(1, Math.min(20, Math.round(+v || 1)));
     var w = engWin();
@@ -902,9 +1073,10 @@
       if (w && typeof w._applySize === "function") w._applySize(v);
       else if (w && typeof w.brushSz !== "undefined") w.brushSz = v;
     } catch (e) {}
-    var lbl = document.getElementById("brushSizeLbl");
-    if (lbl) lbl.textContent = v;
-    markActive("#brushPop .sz-chip", "data-sz", v);
+    ["brushSizeLbl", "sideBrushSizeLbl"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = v; });
+    ["brushSizeRange", "sideBrushSize"].forEach(function (id) { var el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; });
+    setSliderPct("sideBrushSize", v, 1, 20);
+    markActive(".sz-chip", "data-sz", v);
     try { if (w && w.__tkReportState) w.__tkReportState(); } catch (e) {}
   }
   function setBrushOpacity(v) {
@@ -914,20 +1086,25 @@
       if (w && typeof w._applyOpacity === "function") w._applyOpacity(v);
       else if (w && typeof w.brushOp !== "undefined") w.brushOp = v / 100;
     } catch (e) {}
-    var lbl = document.getElementById("brushOpacityLbl");
-    if (lbl) lbl.textContent = v;
-    markActive("#brushPop .op-chip", "data-op", v);
+    ["brushOpacityLbl", "sideBrushOpacityLbl"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = v; });
+    ["brushOpacityRange", "sideBrushOpacity"].forEach(function (id) { var el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; });
+    setSliderPct("sideBrushOpacity", v, 10, 100);
+    markActive(".op-chip", "data-op", v);
     try { if (w && w.__tkReportState) w.__tkReportState(); } catch (e) {}
   }
 
-  var sizeRange = document.getElementById("brushSizeRange");
-  if (sizeRange) sizeRange.addEventListener("input", function () { setBrushSize(sizeRange.value); });
-  var opRange = document.getElementById("brushOpacityRange");
-  if (opRange) opRange.addEventListener("input", function () { setBrushOpacity(opRange.value); });
-  document.querySelectorAll("#brushPop .sz-chip").forEach(function (c) {
+  [["brushSizeRange", setBrushSize], ["sideBrushSize", setBrushSize]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (el) el.addEventListener("input", function () { pair[1](el.value); });
+  });
+  [["brushOpacityRange", setBrushOpacity], ["sideBrushOpacity", setBrushOpacity]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (el) el.addEventListener("input", function () { pair[1](el.value); });
+  });
+  document.querySelectorAll(".sz-chip").forEach(function (c) {
     c.addEventListener("click", function () { setBrushSize(c.dataset.sz); });
   });
-  document.querySelectorAll("#brushPop .op-chip").forEach(function (c) {
+  document.querySelectorAll(".op-chip").forEach(function (c) {
     c.addEventListener("click", function () { setBrushOpacity(c.dataset.op); });
   });
 

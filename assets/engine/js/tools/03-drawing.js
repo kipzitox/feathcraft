@@ -13,38 +13,43 @@ const strokes=[];
 
 function addStroke(s){scene.add(s.mesh);strokes.push(s);if(window.SketchbookEventBus)window.SketchbookEventBus.emit('strokeAdded',{index:strokes.length-1,count:strokes.length});redoStack.length=0;_redoStack.length=0;markDirty();}
 
-// ── Preview line — pre-allocated geometry, updated in-place each point ──────
-// Avoids creating new BufferGeometry + LineBasicMaterial on every touchmove.
-// Buffer is sized for MAX_PREV_PTS; drawRange tells Three.js how many to draw.
-var MAX_PREV_PTS=2048;
-var _prevBuf=new Float32Array(MAX_PREV_PTS*3);
-var _prevGeo=new THREE.BufferGeometry();
-_prevGeo.setAttribute('position',new THREE.BufferAttribute(_prevBuf,3));
-_prevGeo.setDrawRange(0,0);
-var _prevMat=new THREE.LineBasicMaterial({color:0x1a1a2e,transparent:true,opacity:.75,linewidth:2});
-var prevLine=new THREE.Line(_prevGeo,_prevMat);
-prevLine.renderOrder=4;
-prevLine.frustumCulled=false;
-// Not added to scene until first draw; toggled via visible flag
-prevLine.visible=false;
-scene.add(prevLine);
+// ── Preview stroke — mesh preview that matches brush size/opacity ───
+var prevGroup = new THREE.Group();
+prevGroup.renderOrder = 4;
+prevGroup.visible = false;
+scene.add(prevGroup);
+var _prevLastTs = 0, _prevLastN = 0;
 
-function updPrev(pts){
-  var n=Math.min(pts.length,MAX_PREV_PTS);
-  if(n<2){prevLine.visible=false;markDirty();return;}
-  // Sync material color/opacity to current brush
-  _prevMat.color.set(curColor);
-  _prevMat.opacity=brushOp*.75;
-  // Write positions into pre-allocated buffer
-  for(var i=0;i<n;i++){_prevBuf[i*3]=pts[i].x;_prevBuf[i*3+1]=pts[i].y;_prevBuf[i*3+2]=pts[i].z;}
-  _prevGeo.attributes.position.needsUpdate=true;
-  _prevGeo.setDrawRange(0,n);
-  prevLine.visible=true;
+function _clearPrev() {
+  while (prevGroup.children.length) {
+    var c = prevGroup.children.pop();
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); }
+  }
+  prevGroup.visible = false;
+  _prevLastTs = 0; _prevLastN = 0;
+}
+
+function updPrev(pts) {
+  var n = pts.length;
+  if (n < 2) { _clearPrev(); markDirty(); return; }
+  var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  if (_prevLastTs && (now - _prevLastTs) < 32 && (n - _prevLastN) < 3) return;
+  _prevLastTs = now; _prevLastN = n;
+  _clearPrev();
+  var vels = computeVels(pts);
+  var tube = buildTube(pts, vels, curColor, brushSz, brushOp, flatBrush);
+  if (tube) prevGroup.add(tube);
+  if (!flatBrush) {
+    prevGroup.add(buildCap(pts[0], curColor, brushSz, brushOp));
+    prevGroup.add(buildCap(pts[n - 1], curColor, brushSz, brushOp));
+  }
+  prevGroup.visible = true;
   markDirty();
 }
 
 function finStroke(){
-  prevLine.visible=false;_prevGeo.setDrawRange(0,0);
+  _clearPrev();
   var pts=(smoothPts.length>=2?smoothPts:rawPts).slice();
   rawPts=[];smoothPts=[];velHistory=[];lazyPos=null;
   if(pts.length<1)return;

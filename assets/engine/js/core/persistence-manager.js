@@ -72,7 +72,7 @@ function loadData(data) {
     });
   }
   applyLayerVisibility();
-  showMergeLayerRow(strokes.some(function (s) { return s.layer === 3; }));
+  showMergeLayerRow(typeof getLayerCount === 'function' ? getLayerCount() > 1 && strokes.some(function (s) { return s.layer === getLayerCount() - 1; }) : strokes.some(function (s) { return s.layer === 3; }));
 }
 
 function loadAllPages(data) {
