@@ -551,7 +551,7 @@
     var msg = e.data;
     if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch (err) { return; } }
     if (!msg || typeof msg !== "object") return;
-    if (msg.type === "ready") { engineReady = true; refreshHistoryState(); }
+    if (msg.type === "ready") { refreshHistoryState(); }
     else if (msg.type === "res" && msg.id && pendingCmds[msg.id]) {
       var p = pendingCmds[msg.id];
       clearTimeout(p.timer);
@@ -567,6 +567,7 @@
   function handleEngineEvent(name, data) {
     switch (name) {
       case "projectLoaded":
+        engineReady = true;
         document.getElementById("engineLoading").classList.add("hidden");
         refreshHistoryState();
         syncPanelsBtn();
@@ -903,7 +904,7 @@
     } catch (e) { sendKey("a"); }
   });
 
-  document.getElementById("saveBtn").addEventListener("click", function () { saveCurrent(); });
+  document.getElementById("saveBtn").addEventListener("click", function () { saveCurrent(false, { waitForReady: true, waitMs: 8000 }); });
 
   function getEngineBridge() {
     var w = frame.contentWindow;
@@ -1274,36 +1275,50 @@
     return p ? p.name : "feathcraft";
   }
 
-  function saveCurrent(silent) {
+  function waitForEngineReady(timeoutMs) {
+    if (engineReady) return Promise.resolve(true);
+    return new Promise(function (resolve) {
+      var start = Date.now();
+      var iv = setInterval(function () {
+        if (engineReady) { clearInterval(iv); resolve(true); return; }
+        if (Date.now() - start > (timeoutMs || 8000)) { clearInterval(iv); resolve(false); }
+      }, 100);
+    });
+  }
+
+  function saveCurrent(silent, opts) {
     if (!currentId) return Promise.resolve();
-    if (!engineReady) {
-      if (!silent) toast("El motor aún está cargando");
-      return Promise.resolve();
-    }
-    var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
-    var saveFn = sdk && typeof sdk.saveProject === "function"
-      ? sdk.saveProject()
-      : (sdk && typeof sdk.saveProjectAs === "function" ? sdk.saveProjectAs(currentName()) : null);
-    if (saveFn && typeof saveFn.then === "function") {
-      return saveFn.then(function (res) {
-        var p = projects.find(function (x) { return x.id === currentId; });
-        var data = res && res.data ? res.data : (res && res.result && res.result.data ? res.result.data : null);
-        if (p && data) {
-          p.data = data;
-          p.updatedAt = Date.now();
-          return saveProjectRecord(p).then(function () {
-            if (!silent) toast("Guardado");
-          });
-        }
-        if (!silent) toast("Guardado");
-      }).catch(function (e) {
-        console.error("saveCurrent", e);
-        if (!silent) toast("Error al guardar");
-      });
-    } else {
+    var wait = (opts && opts.waitForReady) ? waitForEngineReady(opts.waitMs || 8000) : Promise.resolve(engineReady);
+    return wait.then(function (ready) {
+      if (!ready) {
+        if (!silent) toast("El motor aún está cargando");
+        return;
+      }
+      var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
+      var saveFn = sdk && typeof sdk.saveProject === "function"
+        ? sdk.saveProject()
+        : (sdk && typeof sdk.saveProjectAs === "function" ? sdk.saveProjectAs(currentName()) : null);
+      if (saveFn && typeof saveFn.then === "function") {
+        return saveFn.then(function (res) {
+          var p = projects.find(function (x) { return x.id === currentId; });
+          var data = res && res.data ? res.data : (res && res.result && res.result.data ? res.result.data : null);
+          var hasScene = data && typeof data === "object" && (Array.isArray(data.pages) || Array.isArray(data.strokes) || data.version);
+          if (p && hasScene) {
+            p.data = data;
+            p.updatedAt = Date.now();
+            return saveProjectRecord(p).then(function () {
+              if (!silent) toast("Guardado");
+            });
+          }
+          if (!silent) toast("Error al guardar");
+          console.warn("saveCurrent: invalid scene data", data);
+        });
+      }
       if (!silent) toast("Error al guardar");
-      return Promise.resolve();
-    }
+    }).catch(function (e) {
+      console.error("saveCurrent", e);
+      if (!silent) toast("Error al guardar");
+    });
   }
 
   // Per-project autosave (managed mode disables the engine's shared sk3d_auto).
