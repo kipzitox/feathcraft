@@ -91,6 +91,30 @@ Guarda una copia de seguridad del keystore y su contraseña.
   al compilar (`npx tauri android init`).
 - `src-tauri/icons/android/` se sincroniza automaticamente en `build:frontend`.
 
+## Registro de cambios
+
+### Interfaz y ajustes
+- Rediseño visual con estilo tipo Procreate en la galería y el editor (tema claro/oscuro, interfaz para diestros/zurdos, barra superior compacta y menús flotantes con desplazamiento).
+- Nuevo apartado de **Ajustes** en el editor con controles de interfaz, idioma (ES/EN), fondo del lienzo, superficie de dibujo, cuadrícula del mundo, ejes XYZ, vista ortogonal, guías de profundidad, opacidad del plano, rejilla de superficie, modo solo lápiz (Stylus), gesto de dos dedos, pincel plano, suavizado, grosor por velocidad, escala de exportación, guardado y acciones de escena.
+- Corrección de etiquetas de cámara para mostrar correctamente **Vista ortogonal** (`ORT`) en lugar de "Perspectiva 3D", con soporte ES/EN en el menú rápido de vista.
+- Botones de apoyo en **Ko-fi** (`https://ko-fi.com/kipzitox`) añadidos en la barra superior de la galería, en los ajustes de la galería y en los ajustes del editor.
+
+### Guardado y carga de proyectos
+- Unificación y corrección del flujo de guardado/carga para evitar que aparezca el dibujo anterior al abrir un proyecto existente o crear uno nuevo, acelerando la apertura de escenas.
+- Separación del autoguardado interno del motor cuando la aplicación principal gestiona los proyectos, y compatibilidad al abrir archivos `.sk3d`, `.feathcraft` y `.json`.
+- Nuevos botones visibles de **Guardar**, **Archivo**, **Abrir** y **Exportar** accesibles desde la barra superior del editor, la galería, el menú de acciones/compartir y el panel de ajustes.
+- Miniaturas de galería limpias (sin guías, ejes ni resaltados) y con proporción de aspecto conservada.
+- Preservación del color de fondo personalizado del lienzo guardado por el usuario al abrir o recargar proyectos.
+
+### Exportación y correcciones generales
+- **Exportación PNG** ajustada para capturar exactamente la vista actual de la cámara en pantalla (perspectiva u ortogonal, conservando encuadre y niebla), ocultando guías, ejes, planos, barra de escala, vista previa de trazo y resaltados de selección durante la captura y restaurándolos de forma segura al terminar.
+- Corrección en los botones directos de descarga PNG del motor para que no traten el evento de clic como una solicitud de datos internos.
+- Exportación **GLB / OBJ / USDA / USDZ** mejorada para omitir trazos y capas ocultas, avisar cuando no hay contenido visible para exportar y retrasar la liberación de URLs temporales para evitar descargas canceladas.
+- Reemplazo del diálogo bloqueante de confirmación al limpiar el lienzo por una confirmación en dos pasos con aviso en pantalla.
+- Corrección de la liberación prematura de materiales compartidos al borrar, deshacer o limpiar vistas previas de trazos (ahora se liberan correctamente al vaciar la escena), y ajuste del desplazamiento mínimo para que los toques de un solo punto con pincel plano se rendericen.
+- Restauración segura de guías si falla el inicio de grabación de vídeo (WebM) y descarga diferida para evitar cortes.
+- Validaciones defensivas contra referencias nulas en atajos de teclado, modo FPS, controles de gizmo, menús desplegables y carga de archivos con trazos vacíos.
+
 ## Donaciones
 
 Si este proyecto te resulta util, puedes apoyar su desarrollo invitandome un cafe:
