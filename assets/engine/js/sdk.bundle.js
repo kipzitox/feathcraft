@@ -1032,8 +1032,9 @@
     }
     saveProjectAs(name) {
       if (typeof _doSaveFile === "function") {
-        _doSaveFile(name);
+        return _doSaveFile(name);
       }
+      return null;
     }
     // Export (returns base64 payload so RN can write to native FS)
     exportPNG() {

@@ -16,6 +16,7 @@ apk-check/
 icon-tmp/
 *.log
 *.apk
+*.idsig
 *.txt
 *.ps1
 build/

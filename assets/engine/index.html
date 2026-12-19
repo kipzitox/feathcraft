@@ -24,11 +24,17 @@
   })();
 </script>
 <script>
-  if('serviceWorker' in navigator){
+  // No service worker inside the feathcraft shell / Tauri app: a cached copy
+  // of the engine could survive an app update and serve stale code.
+  (function(){
+    var inHost = window.parent !== window ||
+      /[?&]managed=1/.test(location.search) ||
+      !!window.__TAURI_INTERNALS__ || !!window.__TAURI__;
+    if(inHost || !('serviceWorker' in navigator)) return;
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('./sw.js').catch(function(e){console.warn('SW:',e);});
     });
-  }
+  })();
 </script>
 <link rel="stylesheet" href="styles/variables.css">
 <link rel="stylesheet" href="styles/base.css">

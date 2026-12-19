@@ -10,7 +10,7 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: String,
@@ -33,6 +33,8 @@ pub struct ProjectMeta {
     pub favorite: bool,
     pub trashed: bool,
     pub size: u64,
+    #[serde(default)]
+    pub thumb: Option<String>,
 }
 
 fn projects_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -63,9 +65,33 @@ pub fn list_projects(app: tauri::AppHandle) -> Result<Vec<ProjectMeta>, String> 
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
-        let meta = entry.metadata().map_err(|e| e.to_string())?;
-        let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let p: Project = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let meta = match entry.metadata() {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("list_projects: skip unreadable entry {path:?}: {e}");
+                continue;
+            }
+        };
+        let raw = match fs::read_to_string(&path) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("list_projects: skip unreadable file {path:?}: {e}");
+                continue;
+            }
+        };
+        // One corrupt project must never take down the whole library.
+        let p: Project = match serde_json::from_str(&raw) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("list_projects: skip corrupt project {path:?}: {e}");
+                continue;
+            }
+        };
+        let thumb = p
+            .data
+            .get("thumb")
+            .and_then(|t| t.as_str())
+            .map(|t| t.to_string());
         out.push(ProjectMeta {
             id: p.id,
             name: p.name,
@@ -73,6 +99,7 @@ pub fn list_projects(app: tauri::AppHandle) -> Result<Vec<ProjectMeta>, String> 
             favorite: p.favorite,
             trashed: p.trashed,
             size: meta.len(),
+            thumb,
         });
     }
     out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
@@ -89,21 +116,28 @@ pub fn read_project(app: tauri::AppHandle, id: String) -> Result<Project, String
 #[tauri::command]
 pub fn write_project(app: tauri::AppHandle, mut project: Project) -> Result<(), String> {
     let path = project_path(&app, &project.id)?;
+    let existing: Option<Project> = if path.exists() {
+        fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Project>(&raw).ok())
+    } else {
+        None
+    };
     // Frontend sends data:null when it only changed metadata (rename/favorite/trash)
     // for a project whose scene data wasn't loaded. Preserve existing scene data.
     if project.data.is_null() {
-        if path.exists() {
-            let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            if let Ok(existing) = serde_json::from_str::<Project>(&raw) {
-                project.data = existing.data;
-            } else {
-                project.data = serde_json::Value::Object(serde_json::Map::new());
-            }
-        } else {
-            project.data = serde_json::Value::Object(serde_json::Map::new());
-        }
+        project.data = existing
+            .as_ref()
+            .map(|e| e.data.clone())
+            .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
     }
-    let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+    // Autosave fires often; skip the disk write when nothing actually changed.
+    if existing.as_ref() == Some(&project) {
+        return Ok(());
+    }
+    // Compact JSON: project files only ever go through our own parser, and
+    // pretty-printing doubles the size of large drawings.
+    let json = serde_json::to_string(&project).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, &json).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
@@ -128,8 +162,10 @@ pub fn save_export(app: tauri::AppHandle, name: String, b64: String) -> Result<S
         .decode(payload.trim())
         .map_err(|e| format!("base64 decode: {e}"))?;
 
-    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-    let dir = cache.join("exports");
+    // Exports live in the app data dir, not the cache: Android may clear the
+    // cache at any time and the user would lose the exported file.
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let dir = base.join("exports");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     // Sanitize filename

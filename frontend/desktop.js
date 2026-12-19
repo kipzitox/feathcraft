@@ -437,7 +437,7 @@
     if (TAURI) {
       return TAURI.invoke("list_projects").then(function (metas) {
         var list = (metas || []).map(function (m) {
-          return { id: m.id, name: m.name, updatedAt: m.updatedAt, favorite: m.favorite, trashed: m.trashed, data: null, thumb: null };
+          return { id: m.id, name: m.name, updatedAt: m.updatedAt, favorite: m.favorite, trashed: m.trashed, data: null, thumb: m.thumb || null };
         });
         knownProjectIds = new Set(list.map(function (p) { return p.id; }));
         return list;
@@ -2302,53 +2302,70 @@
     });
   }
 
+  // Saves are serialized: autosave, manual save and "back" can overlap, and
+  // out-of-order writes to the same project file could lose the newest strokes.
+  var _saveQueue = Promise.resolve();
+
   function saveCurrent(silent, opts) {
     var targetId = currentId;
     var targetToken = engineLoadToken;
     if (!targetId) return Promise.resolve();
-    var wait = (opts && opts.waitForReady) ? waitForEngineReady(opts.waitMs || 8000) : Promise.resolve(engineReady);
-    var pSave = wait.then(function (ready) {
-      if (!ready || targetToken !== engineLoadToken) {
-        if (!ready && !silent) toast("El motor aún está cargando");
-        return;
-      }
-      var w = frame.contentWindow;
-      var sdk = w && w.SketchbookSDK;
-      var thumb = null;
-      try { if (w && typeof w.captureSceneThumb === "function") thumb = w.captureSceneThumb(); } catch (e) {}
-      var saveFn = sdk && typeof sdk.saveProject === "function"
-        ? sdk.saveProject()
-        : (sdk && typeof sdk.saveProjectAs === "function" ? sdk.saveProjectAs(currentName()) : null);
-      if (saveFn && typeof saveFn.then === "function") {
-        return saveFn.then(function (res) {
-          if (targetToken !== engineLoadToken) return;
-          var p = projects.find(function (x) { return x.id === targetId; });
-          var data = res && res.data ? res.data : (res && res.result && res.result.data ? res.result.data : null);
-          var hasScene = data && typeof data === "object" && (Array.isArray(data.pages) || Array.isArray(data.strokes) || data.version != null);
-          if (p && hasScene) {
-            if (thumb) {
-              data.thumb = thumb;
-              p.thumb = thumb;
-            } else if (!hasMeaningfulScene(data)) {
-              delete data.thumb;
-              p.thumb = null;
+    // Thumbnails are expensive (extra scene render), so only capture them on
+    // an explicit save or when the caller asks for it.
+    var wantThumb = !silent || !!(opts && opts.captureThumb);
+
+    function task() {
+      var wait = (opts && opts.waitForReady) ? waitForEngineReady(opts.waitMs || 8000) : Promise.resolve(engineReady);
+      return wait.then(function (ready) {
+        if (!ready || targetToken !== engineLoadToken) {
+          if (!ready && !silent) toast("El motor aún está cargando");
+          return;
+        }
+        var w = frame.contentWindow;
+        var sdk = w && w.SketchbookSDK;
+        var thumb = null;
+        if (wantThumb) {
+          try { if (w && typeof w.captureSceneThumb === "function") thumb = w.captureSceneThumb(); } catch (e) {}
+        }
+        var saveFn = sdk && typeof sdk.saveProject === "function"
+          ? sdk.saveProject()
+          : (sdk && typeof sdk.saveProjectAs === "function" ? sdk.saveProjectAs(currentName()) : null);
+        if (saveFn && typeof saveFn.then === "function") {
+          return saveFn.then(function (res) {
+            if (targetToken !== engineLoadToken) return;
+            var p = projects.find(function (x) { return x.id === targetId; });
+            var data = res && res.data ? res.data : (res && res.result && res.result.data ? res.result.data : null);
+            var hasScene = data && typeof data === "object" && (Array.isArray(data.pages) || Array.isArray(data.strokes) || data.version != null);
+            if (p && hasScene) {
+              if (thumb) {
+                data.thumb = thumb;
+                p.thumb = thumb;
+              } else if (!hasMeaningfulScene(data)) {
+                delete data.thumb;
+                p.thumb = null;
+              } else if (p.thumb && !data.thumb) {
+                data.thumb = p.thumb;
+              }
+              p.data = data;
+              p.updatedAt = Date.now();
+              return saveProjectRecord(p).then(function () {
+                if (!silent) toast(t("saved"));
+              });
             }
-            p.data = data;
-            p.updatedAt = Date.now();
-            return saveProjectRecord(p).then(function () {
-              if (!silent) toast(t("saved"));
-            });
-          }
-          if (!silent) toast("Error al guardar");
-          console.warn("saveCurrent: invalid scene data", data);
-        });
-      }
-      if (!silent) toast("Error al guardar");
-    }).catch(function (e) {
+            if (!silent) toast("Error al guardar");
+            console.warn("saveCurrent: invalid scene data", data);
+          });
+        }
+        if (!silent) toast("Error al guardar");
+      });
+    }
+
+    var pSave = _saveQueue.then(task, task).catch(function (e) {
       console.error("saveCurrent", e);
       if (!silent) toast("Error al guardar");
     });
-    pendingSavePromise = pSave.catch(function () {});
+    _saveQueue = pSave;
+    pendingSavePromise = _saveQueue;
     return pSave;
   }
 
@@ -2582,12 +2599,8 @@
     reader.readAsText(file);
   }
 
-  // Per-project autosave fallback (managed mode disables the engine's shared sk3d_auto).
-  setInterval(function () {
-    if (!currentId || !engineReady || isLoadingProject) return;
-    var editor = document.getElementById("editor");
-    if (editor && !editor.classList.contains("hidden")) saveCurrent(true);
-  }, 30000);
+  // Autosave is event-driven (scheduleAutosave on stroke/history/layer events);
+  // a 30s interval on top of it only re-serialized the same scene.
 
   function flushCurrentSave() {
     if (!currentId || !engineReady || isLoadingProject) return;
@@ -2615,9 +2628,11 @@
     if (isLeavingEditor) return;
     var leavingId = currentId;
     clearTimeout(autosaveTimer);
-    if (leavingId && engineReady && !isLoadingProject) {
+    if (leavingId) {
       isLeavingEditor = true;
-      saveCurrent(true).catch(function () {}).then(function () {
+      // Wait for the engine if it is still loading, and refresh the library
+      // thumbnail while leaving. Never tear down the iframe mid-save.
+      saveCurrent(true, { waitForReady: true, waitMs: 8000, captureThumb: true }).catch(function () {}).then(function () {
         isLeavingEditor = false;
         if (currentId === leavingId) showDesktop();
       });

@@ -1,6 +1,6 @@
 {
   "name": "feathcraft",
-  "version": "1.1.0-beta.5",
+  "version": "1.1.0-beta.6",
   "scripts": {
     "dev": "npm run build:frontend && node server.js",
     "build": "npm run build:frontend",
@@ -10,9 +10,7 @@
     "android:tauri:debug": "tauri android build --debug --apk",
     "build:frontend": "node scripts/build-frontend.mjs"
   },
-  "dependencies": {
-    "express": "^5.3.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4"
   },

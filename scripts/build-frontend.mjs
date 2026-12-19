@@ -5,8 +5,22 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist-tauri');
 
-// Clean previous output
-rmSync(dist, { recursive: true, force: true });
+// Clean previous output. On Windows the folder can be briefly locked (preview
+// server, WebView, antivirus), so retry and fall back to overwriting in place
+// instead of failing the whole build.
+let cleaned = false;
+for (let attempt = 0; attempt < 5 && !cleaned; attempt++) {
+  try {
+    rmSync(dist, { recursive: true, force: true });
+    cleaned = true;
+  } catch (e) {
+    if (attempt === 4) {
+      console.warn(`Could not clean ${dist} (${e.code || e.message}); overwriting in place.`);
+    } else {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+}
 mkdirSync(dist, { recursive: true });
 
 // frontend/desktop.html already uses relative paths

@@ -6,34 +6,28 @@
 //   computeVels, scene, surf*, buildSurf, toast, renderer, activeCam,
 //   markDirty, refreshPageStrip, refreshViewStrip, THREE
 
+function _serializeStroke(s) {
+  return {
+    pts: s.pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }),
+    color: s.color, sz: s.sz, op: s.op, flat: s.flat,
+    layer: s.layer != null ? s.layer : 1,
+    mx: s.mesh.matrix.elements.slice()
+  };
+}
+
 function sceneData() {
+  // Current page strokes live in pages[curPage]; the old top-level `strokes`
+  // copy doubled the payload of every save. Legacy files are still readable
+  // through the `data.strokes` fallbacks in loadData/loadAllPages.
   var allPages = pages.map(function (pg, i) {
     var pgViews = pg.views || [];
     if (i === curPage) {
-      return {
-        strokes: strokes.map(function (s) {
-          return {
-            pts: s.pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }),
-            color: s.color, sz: s.sz, op: s.op, flat: s.flat,
-            layer: s.layer != null ? s.layer : 1,
-            mx: s.mesh.matrix.elements.slice()
-          };
-        }),
-        views: pgViews
-      };
+      return { strokes: strokes.map(_serializeStroke), views: pgViews };
     }
     return { strokes: (pg.strokes || []), views: pgViews };
   });
   return {
     version: 4.3, curPage: curPage, pages: allPages,
-    strokes: strokes.map(function (s) {
-      return {
-        pts: s.pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }),
-        color: s.color, sz: s.sz, op: s.op, flat: s.flat,
-        layer: s.layer != null ? s.layer : 1,
-        mx: s.mesh.matrix.elements.slice()
-      };
-    }),
     surf: {
       type: (surfType === 'loft' || surfType === 'none') ? 'plane' : surfType,
       plane: curPlane, px: surfPos.x, py: surfPos.y, pz: surfPos.z,
@@ -297,6 +291,7 @@ function _doSaveFile(name, ext) {
   var a = document.createElement('a'); a.href = u; a.download = (name || 'sketch3d') + fileExt; a.click();
   setTimeout(function () { try { URL.revokeObjectURL(u); } catch (e) {} }, 1500);
   toast('Saved');
+  return data;
 }
 
 function saveFileWithName(defaultName, onComplete) {
