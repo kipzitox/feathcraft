@@ -29,21 +29,24 @@ const MODULES = ['js/engine/00-scene.js',
   'js/ui/19-init.js',
   'js/ui/20-theme.js',];
 
-function loadClassic(src) {
-  return new Promise(function (resolve, reject) {
-    var s = document.createElement('script');
-    s.src = src;
-    s.onload = function () { resolve(); };
-    s.onerror = function () { reject(new Error('Failed to load ' + src)); };
-    document.body.appendChild(s);
+function loadAllClassicOrdered(srcs) {
+  var frag = document.createDocumentFragment();
+  var promises = srcs.map(function (src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.async = false;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('Failed to load ' + src)); };
+      frag.appendChild(s);
+    });
   });
+  document.body.appendChild(frag);
+  return Promise.all(promises);
 }
 
 (async function bootstrap() {
-  for (var i = 0; i < MODULES.length; i++) {
-    await loadClassic(MODULES[i]);
-  }
-  await new Promise(function (r) { setTimeout(r, 100); });
+  await loadAllClassicOrdered(MODULES);
 
   try {
     const EngineAdapter = window.__EngineAdapter;
@@ -53,6 +56,7 @@ function loadClassic(src) {
     SketchbookSDKInstance.setEngine(engineAdapter);
     await SketchbookSDKInstance.initialize();
     window.SketchbookSDK = SketchbookSDKInstance;
+    try { window.dispatchEvent(new CustomEvent('sketch3d:ready')); } catch (evErr) {}
     console.log('[Sketch3D] SDK initialized and exposed on window.SketchbookSDK');
   } catch (e) {
     console.error('[Sketch3D] SDK initialization failed:', e);

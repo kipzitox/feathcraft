@@ -164,7 +164,13 @@ function clearAll() {
   while (strokes.length) {
     var s = strokes.pop();
     scene.remove(s.mesh);
-    s.mesh.traverse(function (c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+    s.mesh.traverse(function (c) { if (c.geometry) c.geometry.dispose(); });
+  }
+  if (typeof _matCache !== 'undefined' && _matCache && typeof _matCache.clear === 'function') {
+    if (typeof _matCache.forEach === 'function') {
+      _matCache.forEach(function (m) { if (m && typeof m.dispose === 'function') m.dispose(); });
+    }
+    _matCache.clear();
   }
   redoStack.length = 0;
   _redoStack.length = 0;

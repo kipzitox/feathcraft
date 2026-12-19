@@ -914,7 +914,7 @@
   var _fpsKeys={};
   window.addEventListener('keydown',function(e){
     if(!_fpsMode)return;
-    if(document.activeElement.tagName==='INPUT'||document.activeElement.tagName==='TEXTAREA')return;
+    if(document.activeElement&&(document.activeElement.tagName==='INPUT'||document.activeElement.tagName==='TEXTAREA'))return;
     _fpsKeys[e.key.toLowerCase()]=true;
     if(e.code)_fpsKeys[e.code]=true;
   });

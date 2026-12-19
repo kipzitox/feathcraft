@@ -228,8 +228,8 @@ document.getElementById('bexp').addEventListener('click',function(e){
     menu.style.left=left+'px';
   }
 });
-document.getElementById('bpng').addEventListener('click',expPNG);
-document.addEventListener('click',()=>document.getElementById('expmenu').classList.remove('vis'));
+document.getElementById('bpng').addEventListener('click',()=>expPNG());
+document.addEventListener('click',()=>{var em=document.getElementById('expmenu');if(em)em.classList.remove('vis');});
 document.getElementById('expmenu').addEventListener('click',e=>e.stopPropagation());
 document.getElementById('exgltf').addEventListener('click',()=>{document.getElementById('expmenu').classList.remove('vis');promptExportName('sketch3d','.glb',expGLTF);});
 document.getElementById('exobj').addEventListener('click',()=>{document.getElementById('expmenu').classList.remove('vis');promptExportName('sketch3d','.obj',expOBJ);});

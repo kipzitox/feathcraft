@@ -100,13 +100,16 @@
     document.addEventListener('message', function (e) { onMessage(e.data); });
   }
 
-  // Wait for main.js to finish booting the SDK/Bridge, then wire events + announce.
+  // Wait for main.classic.js to finish booting the SDK/Bridge, then wire events + announce.
   var tries = 0;
-  var timer = setInterval(function () {
-    tries++;
+  var announced = false;
+  var timer = null;
+  function tryAnnounce() {
+    if (announced) return true;
     var b = bridge();
     if (b && typeof b.execute === 'function') {
-      clearInterval(timer);
+      announced = true;
+      if (timer) { clearInterval(timer); timer = null; }
       wireEvents();
       var ver = '4.3';
       try {
@@ -114,13 +117,22 @@
         if (s && typeof s.getState === 'function') ver = s.getState().version || ver;
       } catch (e) {}
       postToRN({ type: 'ready', version: ver });
-      return;
+      return true;
     }
-    if (tries > 400) { // ~40s
-      clearInterval(timer);
-      postToRN({ type: 'error', error: 'Bridge failed to initialize' });
-    }
-  }, 100);
+    return false;
+  }
+  window.addEventListener('sketch3d:ready', tryAnnounce);
+  if (!tryAnnounce()) {
+    timer = setInterval(function () {
+      tries++;
+      if (tryAnnounce()) return;
+      if (tries > 1600) { // ~40s
+        clearInterval(timer);
+        timer = null;
+        postToRN({ type: 'error', error: 'Bridge failed to initialize' });
+      }
+    }, 25);
+  }
 
   // Exposed for console debugging / injected JS from RN.
   window.__rnTransport = { postToRN: postToRN, onMessage: onMessage };

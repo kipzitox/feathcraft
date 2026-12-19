@@ -493,7 +493,7 @@ window._setSnapEnabled=function(v){
       if(ax==='x')surfEuler.x=finalAngle;if(ax==='y')surfEuler.y=finalAngle;if(ax==='z')surfEuler.z=finalAngle;
       if(didSnap)snapFlash={ax,angle:finalAngle,t:performance.now()};
       const deg=Math.round(THREE.MathUtils.radToDeg(finalAngle)%360);
-      document.getElementById('ghint').textContent=(didSnap?'⊙ ':'')+ax.toUpperCase()+': '+deg+'°'+(doSnap?'  [snapped]':'');
+      var _gh1=document.getElementById('ghint');if(_gh1)_gh1.textContent=(didSnap?'⊙ ':'')+ax.toUpperCase()+': '+deg+'°'+(doSnap?'  [snapped]':'');
     }
     syncSurf();
   }else if(h.startsWith('s')&&h!=='su'){
@@ -509,7 +509,7 @@ window._setSnapEnabled=function(v){
   }else if(h==='su'){surfScale=Math.max(.05,drag.oSc-dy*.01);syncSurf();}draw();}
   gc.addEventListener('mousedown',e=>{const p=getPos(e),h=hitTest(p.x,p.y,false);if(!h)return;e.stopPropagation();drag={h,sx:p.x,sy:p.y,grabT:_grabT,oPos:surfPos.clone(),oEuler:surfEuler.clone(),oQuat:surfGroup.quaternion.clone(),oSc:surfScale,oSA:surfScaleAxes.clone(),shiftHeld:e.shiftKey,_startClientX:e.clientX,_startClientY:e.clientY,frozenLayout:_gcLayout?JSON.parse(JSON.stringify(_gcLayout)):null};hov=h;draw();});
   window.addEventListener('keydown',e=>{if(drag&&e.key==='Shift')drag.shiftHeld=true;});window.addEventListener('keyup',e=>{if(drag&&e.key==='Shift')drag.shiftHeld=false;});
-  gc.addEventListener('mousemove',e=>{const p=getPos(e);if(!drag){const h=hitTest(p.x,p.y,false);if(h!==hov){hov=h;draw();}const hints={ax:'drag → move X',ay:'drag → move Y',az:'drag → move Z',rx:'drag → rotate X',ry:'drag → rotate Y',rz:'drag → rotate Z',sx:'drag → scale X',sy:'drag → scale Y',sz:'drag → scale Z',su:'drag ↕ uniform scale'};document.getElementById('ghint').textContent=h?(hints[h]||h):'move · rotate · scale';return;}e.stopPropagation();applyDrag(p);});
+  gc.addEventListener('mousemove',e=>{const p=getPos(e);if(!drag){const h=hitTest(p.x,p.y,false);if(h!==hov){hov=h;draw();}const hints={ax:'drag → move X',ay:'drag → move Y',az:'drag → move Z',rx:'drag → rotate X',ry:'drag → rotate Y',rz:'drag → rotate Z',sx:'drag → scale X',sy:'drag → scale Y',sz:'drag → scale Z',su:'drag ↕ uniform scale'};const _gh2=document.getElementById('ghint');if(_gh2)_gh2.textContent=h?(hints[h]||h):'move · rotate · scale';return;}e.stopPropagation();applyDrag(p);});
   gc.addEventListener('mouseup',e=>{
     if(drag&&drag.h==='su'){
       var ddx=e.clientX-(drag._startClientX||0),ddy=e.clientY-(drag._startClientY||0);
@@ -529,7 +529,7 @@ window._setSnapEnabled=function(v){
   });
   gc.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();surfScale=Math.max(.05,Math.min(10,surfScale-e.deltaY*.0025));syncSurf();draw();},{passive:false});
   document.getElementById('greset').addEventListener('click',()=>{surfPos.set(0,0,0);surfEuler.set(0,0,0);surfScale=1;surfScaleAxes.set(1,1,1);syncSurf();draw();});
-  document.getElementById('gsnap').addEventListener('click',function(){window._setSnapEnabled(!snapEnabled);document.getElementById('ghint').textContent=snapEnabled?'snap 45° ON':'snap OFF';setTimeout(()=>document.getElementById('ghint').textContent='move · rotate · scale',1200);draw();});
+  document.getElementById('gsnap').addEventListener('click',function(){window._setSnapEnabled(!snapEnabled);const _gh3=document.getElementById('ghint');if(_gh3){_gh3.textContent=snapEnabled?'snap 45° ON':'snap OFF';setTimeout(()=>{const _gh4=document.getElementById('ghint');if(_gh4)_gh4.textContent='move · rotate · scale';},1200);}draw();});
 
   // ── Align camera to face ─────────────────────────────────────────
   // For plane/loft: faces the plane's world normal head-on.

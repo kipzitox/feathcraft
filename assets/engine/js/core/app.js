@@ -89,12 +89,17 @@ class _App {
 
   _bindKeyboard() {
     window.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 's') {
+        e.preventDefault();
+        if (!window.__HOST_MANAGED__ && typeof saveFile === 'function') saveFile();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === 'd') { e.preventDefault(); duplicateSelected(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { if (selectedStrokes.length) { e.preventDefault(); deleteSelected(); return; } }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (document.activeElement.tagName === 'INPUT') return;
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
       if (_fpsMode) {
         var k = e.key.toLowerCase();
         if (k === 'escape') { if (window._exitFps) window._exitFps(); return; }

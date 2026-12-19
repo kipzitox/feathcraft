@@ -247,7 +247,7 @@ function deleteSelected() {
       pushUndo({ type: 'stroke_delete', stroke: s, index: i });
       strokes.splice(i, 1);
       scene.remove(s.mesh);
-      s.mesh.traverse(function (c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+      s.mesh.traverse(function (c) { if (c.geometry) c.geometry.dispose(); });
     }
   });
   clearSelection();

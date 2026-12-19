@@ -18,7 +18,7 @@ function expGLTF(expName, returnData) {
   var meshes = [];
   var sc = exportScaleMult();
   strokes.forEach(function (s) {
-    if (s.pts.length < 2) return;
+    if (!s || (s.mesh && s.mesh.visible === false) || !s.pts || s.pts.length < 2) return;
     try {
       var wpts = s.pts.map(function (p) {
         return p.clone().applyMatrix4(s.mesh.matrix).multiplyScalar(sc);
@@ -31,7 +31,10 @@ function expGLTF(expName, returnData) {
       meshes.push({ geo: geo, col: [c.r, c.g, c.b], op: s.op });
     } catch (e) {}
   });
-  if (!meshes.length) { alert('Nothing to export.'); return; }
+  if (!meshes.length) {
+    if (!returnData && typeof toast === 'function') toast('Nothing to export');
+    return null;
+  }
 
   var bvs = [], accs = [], mds = [], mts = [], cks = [], bo = 0;
   meshes.forEach(function (m, mi) {
@@ -86,16 +89,21 @@ function expGLTF(expName, returnData) {
   var blob = new Blob([out], { type: 'model/gltf-binary' });
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a'); a.href = url; a.download = (expName || 'sketch3d') + '.glb'; a.click();
-  URL.revokeObjectURL(url); toast('GLB exported');
+  setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
+  if (typeof toast === 'function') toast('GLB exported');
 }
 
 function expOBJ(expName, returnData) {
-  if (!strokes.length) { alert('Nothing to export.'); return; }
+  if (!strokes.length) {
+    if (!returnData && typeof toast === 'function') toast('Nothing to export');
+    return null;
+  }
   var sc = exportScaleMult();
   var lines = ['# Sketch3D v5', '# Export scale: ' + SCALE_LABELS[exportScaleIdx], ''];
   var vo = 1;
+  var emitted = 0;
   strokes.forEach(function (s, si) {
-    if (s.pts.length < 2) return;
+    if (!s || (s.mesh && s.mesh.visible === false) || !s.pts || s.pts.length < 2) return;
     var wpts = s.pts.map(function (p) {
       return p.clone().applyMatrix4(s.mesh.matrix).multiplyScalar(sc);
     });
@@ -106,19 +114,26 @@ function expOBJ(expName, returnData) {
     for (var i = 0; i < pa.count; i++) lines.push('v ' + pa.getX(i).toFixed(5) + ' ' + pa.getY(i).toFixed(5) + ' ' + pa.getZ(i).toFixed(5));
     if (ix) for (var i = 0; i < ix.count; i += 3) lines.push('f ' + (ix.getX(i) + vo) + ' ' + (ix.getX(i + 1) + vo) + ' ' + (ix.getX(i + 2) + vo));
     vo += pa.count; lines.push(''); geo.dispose();
+    emitted++;
   });
+  if (!emitted) {
+    if (!returnData && typeof toast === 'function') toast('Nothing to export');
+    return null;
+  }
   if (returnData) return utf8ToBase64(lines.join('\n'));
   var blob = new Blob([lines.join('\n')], { type: 'text/plain' });
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a'); a.href = url; a.download = (expName || 'sketch3d') + '.obj'; a.click();
-  URL.revokeObjectURL(url); toast('OBJ exported (' + SCALE_LABELS[exportScaleIdx] + ')');
+  setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
+  if (typeof toast === 'function') toast('OBJ exported (' + SCALE_LABELS[exportScaleIdx] + ')');
 }
 
 function buildUSDA() {
   var sc = exportScaleMult();
   var lines = ['#usda 1.0', '(', '    defaultPrim = "Sketch3D"', '    upAxis = "Z"', '    metersPerUnit = ' + sc.toFixed(2), ')', '', 'def Xform "Sketch3D" {'];
+  var emitted = 0;
   strokes.forEach(function (s, si) {
-    if (s.pts.length < 2) return;
+    if (!s || (s.mesh && s.mesh.visible === false) || !s.pts || s.pts.length < 2) return;
     var wpts = s.pts.map(function (p) {
       return p.clone().applyMatrix4(s.mesh.matrix).multiplyScalar(sc);
     });
@@ -136,24 +151,34 @@ function buildUSDA() {
     lines.push('        float primvars:displayOpacity = ' + s.op.toFixed(3));
     lines.push('        uniform token subdivisionScheme = "none"');
     lines.push('    }'); geo.dispose();
+    emitted++;
   });
+  if (!emitted) return null;
   lines.push('}');
   return lines.join('\n');
 }
 
 function expUSD(expName, returnData) {
-  if (!strokes.length) { alert('Nothing to export.'); return; }
   var usda = buildUSDA();
+  if (!usda) {
+    if (!returnData && typeof toast === 'function') toast('Nothing to export');
+    return null;
+  }
   if (returnData) return utf8ToBase64(usda);
   var b = new Blob([usda], { type: 'model/vnd.usda' });
   var u = URL.createObjectURL(b);
   var a = document.createElement('a'); a.href = u; a.download = (expName || 'sketch3d') + '.usda'; a.click();
-  URL.revokeObjectURL(u); toast('USDA exported');
+  setTimeout(function () { try { URL.revokeObjectURL(u); } catch (e) {} }, 2500);
+  if (typeof toast === 'function') toast('USDA exported');
 }
 
 function expUSDZ(expName, returnData) {
-  if (!strokes.length) { alert('Nothing to export.'); return; }
-  var usda = buildUSDA(), enc = new TextEncoder(), data = enc.encode(usda), name = enc.encode('sketch3d.usda');
+  var usda = buildUSDA();
+  if (!usda) {
+    if (!returnData && typeof toast === 'function') toast('Nothing to export');
+    return null;
+  }
+  var enc = new TextEncoder(), data = enc.encode(usda), name = enc.encode('sketch3d.usda');
   function u16(n) { var b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, n, true); return b; }
   function u32(n) { var b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; }
   function crc32(buf) {
@@ -180,5 +205,6 @@ function expUSDZ(expName, returnData) {
   var blob = new Blob([total], { type: 'model/vnd.usdz+zip' });
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a'); a.href = url; a.download = (expName || 'sketch3d') + '.usdz'; a.click();
-  URL.revokeObjectURL(url); toast('USDZ exported');
+  setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
+  if (typeof toast === 'function') toast('USDZ exported');
 }

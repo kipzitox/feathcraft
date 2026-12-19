@@ -64,7 +64,18 @@ document.getElementById('bundo').addEventListener('click',undo);
 document.getElementById('bredo').addEventListener('click',redo);
 document.getElementById('pb-undo').addEventListener('click',undo);
 document.getElementById('pb-redo').addEventListener('click',redo);
-document.getElementById('bclear').addEventListener('click',()=>{if(confirm('Clear all strokes?'))clearAll();});
+var _clearArmedTimer=null;
+document.getElementById('bclear').addEventListener('click',function(){
+  if(_clearArmedTimer){
+    clearTimeout(_clearArmedTimer);
+    _clearArmedTimer=null;
+    clearAll();
+    if(typeof toast==='function')toast('Cleared');
+    return;
+  }
+  if(typeof toast==='function')toast('Tap again to clear');
+  _clearArmedTimer=setTimeout(function(){_clearArmedTimer=null;},3200);
+});
 
 // Visibility — sidebar + narrow both wired
 document.getElementById('bsurf').addEventListener('click',function(){surfGroup.visible=!surfGroup.visible;this.classList.toggle('on',surfGroup.visible);var pb=document.getElementById('pb-surf');if(pb)pb.classList.toggle('on',surfGroup.visible);markDirty();});
@@ -181,7 +192,8 @@ document.getElementById('pb-bg').addEventListener('click',function(e){
   e.stopPropagation();
   var pop=document.getElementById('bgpop');
   var isOpen=pop.classList.toggle('open');
-  document.getElementById('bbg').classList.toggle('on',isOpen);
+  var bbgEl=document.getElementById('bbg');
+  if(bbgEl)bbgEl.classList.toggle('on',isOpen);
   if(isOpen){
     var br=this.getBoundingClientRect();
     var left=Math.max(4,Math.min(br.left,window.innerWidth-180));
@@ -209,7 +221,7 @@ document.getElementById('pb-exp').addEventListener('click',function(e){
     menu.style.left=left+'px';
   }
 });
-document.getElementById('pb-png').addEventListener('click',expPNG);
+document.getElementById('pb-png').addEventListener('click',()=>expPNG());
 
 // Hide UI
 document.getElementById('bhide').addEventListener('click',function(){

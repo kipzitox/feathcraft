@@ -24,7 +24,6 @@ function _clearPrev() {
   while (prevGroup.children.length) {
     var c = prevGroup.children.pop();
     if (c.geometry) c.geometry.dispose();
-    if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); }
   }
   prevGroup.visible = false;
   _prevLastTs = 0; _prevLastN = 0;
@@ -54,7 +53,7 @@ function finStroke(){
   rawPts=[];smoothPts=[];velHistory=[];lazyPos=null;
   if(pts.length<1)return;
   // Single-point tap: duplicate with micro-offset so buildTube can make a dot
-  if(pts.length===1){var dp=pts[0].clone();dp.x+=0.002;pts.push(dp);}
+  if(pts.length===1){var dp=pts[0].clone();dp.x+=0.004;pts.push(dp);}
   // Trim trailing points that reverse or hook at end of stroke.
   // Smooth mode: trim shallow hooks too (dot < 0.15) since lazy smoothing can
   // leave a lagging tail. Raw mode (v14.2): trim disabled entirely (-1.1) so
@@ -124,7 +123,7 @@ function tryErase(px,py){
     if(s===_hoverStroke)setHoverStroke(null);
     pushUndo({type:'stroke_delete',stroke:s,index:i});
     strokes.splice(i,1);scene.remove(s.mesh);
-    s.mesh.traverse(c=>{if(c.geometry)c.geometry.dispose();if(c.material)c.material.dispose();});
+    s.mesh.traverse(c=>{if(c.geometry)c.geometry.dispose();});
     markDirty();return true;
   }
   return false;

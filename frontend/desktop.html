@@ -4,53 +4,84 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>feathcraft</title>
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("feathcraft_theme") || localStorage.getItem("sk3d_theme"); } catch (e) {}
+      if (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+      if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    })();
+  </script>
   <link rel="stylesheet" href="./desktop.css" />
 </head>
 <body>
-  <!-- ============ DESKTOP / LIBRARY ============ -->
+  <!-- ============ GALLERY / LIBRARY ============ -->
   <div id="desktop" class="view">
     <header class="topbar">
       <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
           <path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/>
         </svg>
-        <span class="brand-name">feathcraft</span>
+        <span class="brand-name" id="galleryTitle">Galería</span>
       </div>
-      <button class="icon-btn" id="settingsBtn" title="Ajustes" aria-label="Ajustes">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-        </svg>
-      </button>
+      <div class="spacer"></div>
+      <div class="gallery-actions">
+        <a class="gallery-link-btn donate-btn" id="galleryDonateBtn" href="https://ko-fi.com/kipzitox" target="_blank" rel="noopener noreferrer" title="Apoyar en Ko-fi">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+            <path d="M9.5 11.8c0-.9.8-1.6 1.7-1.6.5 0 .9.2 1.3.6.4-.4.8-.6 1.3-.6.9 0 1.7.7 1.7 1.6 0 1.4-1.7 2.5-3 3.5-1.3-1-3-2.1-3-3.5z" fill="currentColor" stroke="none"/>
+          </svg>
+          <span id="galleryDonateLbl">Donar</span>
+        </a>
+        <button class="gallery-link-btn" id="galleryImportBtn" title="Abrir o importar archivo (.sk3d / .json)">Abrir archivo</button>
+        <button class="gallery-link-btn" id="galleryBackupBtn" title="Exportar respaldo de proyectos (.feathcraft)">Respaldar</button>
+        <button class="gallery-link-btn primary" id="galleryNewBtn" title="Nuevo lienzo">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <span>Nuevo</span>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="Ajustes" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
     </header>
 
     <div class="controls">
-      <div class="search-box">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-        </svg>
-        <input id="searchInput" type="text" placeholder="Buscar proyectos" autocomplete="off" />
+      <div class="tabs" id="filterTabs">
+        <button class="tab active" data-filter="all">Todos</button>
+        <button class="tab" data-filter="recent">Recientes</button>
+        <button class="tab" data-filter="favorites">Favoritos</button>
+        <button class="tab" data-filter="trash">Papelera</button>
       </div>
-      <button class="icon-btn" id="sortBtn" title="Ordenar">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11 5h10M11 9h7M11 13h4M3 17l3 3 3-3M6 4v16"/>
-        </svg>
-      </button>
-    </div>
-
-    <div class="tabs" id="filterTabs">
-      <button class="tab active" data-filter="all">Todos</button>
-      <button class="tab" data-filter="recent">Recientes</button>
-      <button class="tab" data-filter="favorites">Favoritos</button>
-      <button class="tab" data-filter="trash">Papelera</button>
+      <div class="controls-right">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="searchInput" type="text" placeholder="Buscar proyectos…" autocomplete="off" />
+        </div>
+        <button class="icon-btn" id="sortBtn" title="Ordenar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5h10M11 9h7M11 13h4M3 17l3 3 3-3M6 4v16"/>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <main class="content">
       <div id="projectGrid" class="grid"></div>
       <div id="emptyState" class="empty hidden">
-        <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-        </svg>
+        <div class="empty-artwork" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M40 31V17a4 4 0 0 0-2-3.46l-12-7a4 4 0 0 0-4 0l-12 7A4 4 0 0 0 8 17v14a4 4 0 0 0 2 3.46l12 7a4 4 0 0 0 4 0l12-7A4 4 0 0 0 40 31z"/>
+            <path d="M8.54 14.92 24 24l15.46-9.08M24 42V24"/>
+          </svg>
+        </div>
         <p id="emptyText">No hay proyectos aquí.</p>
         <div class="empty-actions">
           <button class="btn btn-primary" id="emptyNew">Nuevo proyecto</button>
@@ -60,215 +91,598 @@
     </main>
 
     <button class="fab" id="newFab" title="Nuevo dibujo" aria-label="Nuevo dibujo">
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 5v14M5 12h14"/>
       </svg>
     </button>
 
-    <input id="importInput" type="file" accept="application/json,.sk3d" class="hidden" />
+    <input id="importInput" type="file" accept=".sk3d,.json,.feathcraft,application/json" class="hidden" />
   </div>
 
-  <!-- ============ EDITOR ============ -->
+  <!-- ============ EDITOR (PROCREATE STUDIO LAYOUT) ============ -->
   <div id="editor" class="view hidden">
-    <div class="editor-topbar">
-      <button class="icon-btn" id="backBtn" title="Volver">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="m15 18-6-6 6-6"/>
-        </svg>
-      </button>
-      <span class="editor-title" id="editorTitle" role="button" tabindex="0" title="Renombrar proyecto">Sin título</span>
-      <div class="spacer"></div>
-      <div class="tool-group">
-        <button class="tool-btn active" data-tool="draw" title="Dibujar">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+    <header class="editor-topbar">
+      <!-- Left zone: Gallery + Actions (wrench) + View/Adjustments + Scene quick toggles -->
+      <div class="pc-bar-left">
+        <button class="pc-gallery-btn" id="backBtn" title="Volver a Galería">
+          <span id="backBtnLabel">Galería</span>
         </button>
-        <button class="tool-btn" data-tool="erase" title="Borrar">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3a1.7 1.7 0 0 1 0-2.4l9.6-9.6a1.7 1.7 0 0 1 2.4 0l4.3 4.3a1.7 1.7 0 0 1 0 2.4L13 21z"/><path d="M22 21H7M5 13l6 6"/></svg>
-        </button>
-        <button class="tool-btn" data-tool="select" title="Seleccionar">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 7.07 17 2.51-7.39L20 10.07z"/></svg>
-        </button>
-      </div>
-      <div class="tool-group">
-        <button class="icon-btn" id="undoBtn" title="Deshacer" disabled>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg>
-        </button>
-        <button class="icon-btn" id="redoBtn" title="Rehacer" disabled>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h1"/></svg>
-        </button>
-      </div>
-      <div class="tool-group">
-        <button class="icon-btn" id="perspBtn" title="Perspectiva/Ortho" aria-pressed="false">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 6-9 6-9-6z"/><path d="m3 9 9 6 9-6M3 15l9 6 9-6"/></svg>
-        </button>
-        <button class="icon-btn" id="axisBtn" title="Ejes" aria-pressed="false">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>
-        </button>
-      </div>
-      <!-- Migrated from the engine's floating TOOLS panel: color, size,
-           opacity and brush modes now live in the topbar (MD3 popover). -->
-      <div class="tool-group pop-anchor">
-        <button class="icon-btn" id="brushBtn" title="Pincel: color, tamaño y opacidad" aria-haspopup="dialog" aria-expanded="false">
-          <span class="brush-dot" id="brushColorDot"></span>
-        </button>
-        <div class="md-popover hidden" id="brushPop" role="dialog" aria-label="Pincel">
-          <div class="pop-section">
-            <div class="pop-label">Color</div>
-            <div class="swatch-row" id="brushSwatches">
-              <button class="swatch active" data-c="#000000" style="background:#000000" title="Negro"></button>
-              <button class="swatch" data-c="#ffffff" style="background:#ffffff" title="Blanco"></button>
-              <button class="swatch" data-c="#c0392b" style="background:#c0392b" title="Rojo"></button>
-              <button class="swatch" data-c="#2563a8" style="background:#2563a8" title="Azul"></button>
-              <button class="swatch" data-c="#1a9940" style="background:#1a9940" title="Verde"></button>
-              <button class="swatch" data-c="#e67e22" style="background:#e67e22" title="Naranja"></button>
-              <label class="swatch swatch-custom" title="Color personalizado">
-                <input type="color" id="brushColorInput" value="#2a9d8f" />
-              </label>
+
+        <!-- Actions (Wrench) -->
+        <div class="pop-anchor">
+          <button class="pc-top-icon" id="actionsBtn" title="Acciones" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+            </svg>
+          </button>
+          <div class="pc-popover pc-popover-left hidden" id="actionsPop" role="dialog" aria-label="Acciones">
+            <div class="pc-pop-caret"></div>
+            <div class="pc-pop-header">
+              <h2 class="pc-pop-title" id="actionsPopTitle">Acciones</h2>
+            </div>
+            <div class="pc-act-tabs" role="tablist">
+              <button class="pc-act-tab active" data-act-tab="prefs" role="tab" aria-selected="true">
+                <span class="pc-act-tab-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3" fill="currentColor" stroke="none"/>
+                  </svg>
+                </span>
+                <span id="actTabPrefs">Prefs</span>
+              </button>
+              <button class="pc-act-tab" data-act-tab="canvas" role="tab" aria-selected="false">
+                <span class="pc-act-tab-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>
+                  </svg>
+                </span>
+                <span id="actTabCanvas">Lienzo</span>
+              </button>
+              <button class="pc-act-tab" data-act-tab="share" role="tab" aria-selected="false">
+                <span class="pc-act-tab-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>
+                  </svg>
+                </span>
+                <span id="actTabShare">Compartir</span>
+              </button>
+            </div>
+
+            <!-- Tab: Prefs (matches Procreate Actions > Prefs in screenshot) -->
+            <div class="pc-act-panel" data-act-panel="prefs">
+              <div class="pc-list-group">
+                <label class="pc-list-row" for="prefLightSwitch">
+                  <span id="prefLightLabel">Interfaz clara</span>
+                  <input type="checkbox" class="pc-switch" id="prefLightSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="prefRightHandSwitch">
+                  <span id="prefRightHandLabel">Interfaz para diestros</span>
+                  <input type="checkbox" class="pc-switch" id="prefRightHandSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="actPerspSwitch">
+                  <span id="actPerspLabel">Vista ortogonal</span>
+                  <input type="checkbox" class="pc-switch" id="actPerspSwitch" />
+                </label>
+                <label class="pc-list-row" for="actAxisSwitch">
+                  <span id="actAxisLabel">Mostrar ejes</span>
+                  <input type="checkbox" class="pc-switch" id="actAxisSwitch" />
+                </label>
+                <label class="pc-list-row" for="actPanelsSwitch">
+                  <span id="actPanelsLabel">Paneles del motor</span>
+                  <input type="checkbox" class="pc-switch" id="actPanelsSwitch" checked />
+                </label>
+              </div>
+              <div class="pc-list-group">
+                <div class="pc-list-row pc-list-row-seg">
+                  <span id="prefLangLabel">Idioma</span>
+                  <div class="pc-seg">
+                    <button class="pc-seg-btn active" id="prefLangEs" data-lang="es">ES</button>
+                    <button class="pc-seg-btn" id="prefLangEn" data-lang="en">EN</button>
+                  </div>
+                </div>
+                <button class="pc-list-row pc-list-btn" id="prefResetViewBtn">
+                  <span id="prefResetViewLabel">Restablecer cámara</span>
+                  <span class="pc-row-hint">⌂</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab: Canvas -->
+            <div class="pc-act-panel hidden" data-act-panel="canvas">
+              <div class="pop-section">
+                <div class="pop-label" id="actPlaneLbl">Plano de dibujo</div>
+                <div class="chip-row" id="planeChips">
+                  <button class="chip" data-plane="xz">Frontal</button>
+                  <button class="chip" data-plane="xy">Superior</button>
+                  <button class="chip" data-plane="yz">Lateral</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label" id="actSurfLbl">Superficie</div>
+                <div class="chip-row" id="surfChips">
+                  <button class="chip" data-surf="plane">Plano</button>
+                  <button class="chip" data-surf="cube">Cubo</button>
+                  <button class="chip" data-surf="sphere">Esfera</button>
+                  <button class="chip" data-surf="cylinder">Cilindro</button>
+                  <button class="chip" data-surf="cone">Cono</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Vista y Gizmo</div>
+                <div class="chip-row">
+                  <button class="chip" id="viewAllBtn" title="Restablecer vista">Todo</button>
+                  <button class="chip" id="viewFrontBtn" title="Alinear cámara a la cara del plano">Frontal</button>
+                  <button class="chip" id="viewPlaneBtn" title="Rotar plano de dibujo">Plano</button>
+                  <button class="chip" id="viewResetBtn" title="Restablecer cámara">⌂</button>
+                </div>
+                <div class="chip-row">
+                  <button class="chip" id="gizResetBtn" title="Resetear transformación">RESET</button>
+                  <button class="chip" id="gizSnapBtn" title="Ajuste 45°">45°</button>
+                  <button class="chip" id="gizFaceBtn" title="Alinear cámara a la cara">FACE</button>
+                  <button class="chip" id="gizLocalBtn" title="Gizmo local 3D">@LCL</button>
+                  <button class="chip" id="gizAxsBtn" title="Ejes local/mundo">AXS</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: Share / Export -->
+            <div class="pc-act-panel hidden" data-act-panel="share">
+              <div class="pc-list-group">
+                <button class="pc-list-row pc-list-btn" id="actSaveBtn">
+                  <span id="actSaveLabel">Guardar proyecto</span>
+                  <span class="pc-row-hint">⌘S</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="actSaveSk3dBtn">
+                  <span id="actSaveSk3dLabel">Guardar archivo</span>
+                  <span class="pc-row-hint">.sk3d</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="actSaveJsonBtn">
+                  <span id="actSaveJsonLabel">Guardar como JSON</span>
+                  <span class="pc-row-hint">.json</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="actOpenFileBtn">
+                  <span id="actOpenFileLabel">Abrir archivo…</span>
+                  <span class="pc-row-hint">↗</span>
+                </button>
+              </div>
+              <div class="pc-list-group">
+                <button class="pc-list-row pc-list-btn" id="exportPngBtn">
+                  <span id="exportPngLabel">Exportar imagen</span>
+                  <span class="pc-row-hint">PNG</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="exportGlbBtn">
+                  <span id="exportGlbLabel">Exportar modelo 3D</span>
+                  <span class="pc-row-hint">GLB</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="exportObjBtn">
+                  <span id="exportObjLabel">Exportar malla</span>
+                  <span class="pc-row-hint">OBJ</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="exportUsdBtn">
+                  <span id="exportUsdLabel">Exportar escena Apple</span>
+                  <span class="pc-row-hint">USDZ</span>
+                </button>
+              </div>
             </div>
           </div>
-          <div class="pop-section">
-            <div class="pop-label">Tamaño <span class="pop-value" id="brushSizeLbl">1</span></div>
-            <input type="range" id="brushSizeRange" class="pop-slider" min="1" max="20" step="1" value="1" />
-            <div class="chip-row" id="brushSizeChips">
-              <button class="chip sz-chip" data-sz="1">1</button>
-              <button class="chip sz-chip" data-sz="3">3</button>
-              <button class="chip sz-chip" data-sz="6">6</button>
-              <button class="chip sz-chip" data-sz="10">10</button>
+        </div>
+
+        <!-- View & Gizmo quick popover (Adjustments wand) -->
+        <div class="pop-anchor">
+          <button class="pc-top-icon" id="viewBtn" title="Vista y plano 3D" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M3 21l9-9M12.2 6.2 11 5"/>
+            </svg>
+          </button>
+          <div class="pc-popover pc-popover-left hidden" id="viewPop" role="dialog" aria-label="Vista rápida">
+            <div class="pc-pop-caret"></div>
+            <div class="pc-pop-header">
+              <h2 class="pc-pop-title" id="viewPopTitle">Cámara y Ejes</h2>
+            </div>
+            <div class="pc-list-group">
+              <button class="pc-list-row pc-list-btn" id="perspBtn" aria-pressed="false">
+                <span id="viewPerspLabel">Vista ortogonal</span>
+                <span class="pc-row-pill">ORT</span>
+              </button>
+              <button class="pc-list-row pc-list-btn" id="axisBtn" aria-pressed="false">
+                <span id="viewAxisLabel">Mostrar ejes</span>
+                <span class="pc-row-pill">XYZ</span>
+              </button>
+              <button class="pc-list-row pc-list-btn" id="panelsBtn" aria-pressed="true">
+                <span id="viewPanelsLabel">Paneles laterales</span>
+                <span class="pc-row-pill">UI</span>
+              </button>
             </div>
           </div>
-          <div class="pop-section">
-            <div class="pop-label">Opacidad <span class="pop-value" id="brushOpacityLbl">95</span></div>
-            <input type="range" id="brushOpacityRange" class="pop-slider" min="10" max="100" step="1" value="95" />
-            <div class="chip-row" id="brushOpacityChips">
-              <button class="chip op-chip" data-op="30">30</button>
-              <button class="chip op-chip" data-op="60">60</button>
-              <button class="chip op-chip active" data-op="95">95</button>
+        </div>
+
+        <button class="pc-top-icon tool-btn" data-tool="select" title="Seleccionar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m3 3 7.07 17 2.51-7.39L20 10.07z"/>
+          </svg>
+        </button>
+
+        <!-- Ajustes completos del editor -->
+        <div class="pop-anchor">
+          <button class="pc-top-icon" id="editorSettingsBtn" title="Ajustes" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+          <div class="pc-popover pc-popover-left pc-popover-settings hidden" id="settingsPop" role="dialog" aria-label="Ajustes">
+            <div class="pc-pop-caret"></div>
+            <div class="pc-pop-header">
+              <h2 class="pc-pop-title" id="settingsPopTitle">Ajustes</h2>
             </div>
-          </div>
-          <div class="pop-section">
-            <div class="pop-label">Modo de pincel</div>
-            <div class="chip-row">
-              <button class="chip" id="flatChip" title="Pincel plano (F)">Plano</button>
-              <button class="chip" id="smoothChip" title="Suavizado (S)">Suave</button>
-              <button class="chip" id="velChip" title="Taper por velocidad (W)">Velocidad</button>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecUi">Interfaz</div>
+              <div class="pc-list-group">
+                <label class="pc-list-row" for="setLightSwitch">
+                  <span id="setLightLbl">Interfaz clara</span>
+                  <input type="checkbox" class="pc-switch" id="setLightSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="setRightHandSwitch">
+                  <span id="setRightHandLbl">Interfaz para diestros</span>
+                  <input type="checkbox" class="pc-switch" id="setRightHandSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="setPanelsSwitch">
+                  <span id="setPanelsLbl">Paneles laterales 3D</span>
+                  <input type="checkbox" class="pc-switch" id="setPanelsSwitch" checked />
+                </label>
+                <div class="pc-list-row">
+                  <span id="setLangLbl">Idioma</span>
+                  <div class="pc-seg">
+                    <button class="pc-seg-btn active" id="setLangEs" data-lang="es">ES</button>
+                    <button class="pc-seg-btn" id="setLangEn" data-lang="en">EN</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecScene">Lienzo y Guías 3D</div>
+              <div class="pc-list-group">
+                <div class="pc-list-row">
+                  <span id="setBgLbl">Fondo del lienzo</span>
+                  <div class="pc-bg-swatches">
+                    <button class="pc-bg-dot" id="setBgWhite" data-bg="#f7f5f9" style="background:#f7f5f9" title="Blanco"></button>
+                    <button class="pc-bg-dot" id="setBgDark" data-bg="#1a1a2e" style="background:#1a1a2e" title="Oscuro"></button>
+                    <label class="pc-bg-dot pc-bg-custom" title="Color personalizado">
+                      <input type="color" id="setBgCustom" value="#f7f5f9" />
+                    </label>
+                  </div>
+                </div>
+                <label class="pc-list-row" for="setSurfSwitch">
+                  <span id="setSurfLbl">Superficie de dibujo</span>
+                  <input type="checkbox" class="pc-switch" id="setSurfSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="setGridSwitch">
+                  <span id="setGridLbl">Cuadrícula del mundo</span>
+                  <input type="checkbox" class="pc-switch" id="setGridSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="setAxisSwitch">
+                  <span id="setAxisLbl">Ejes XYZ</span>
+                  <input type="checkbox" class="pc-switch" id="setAxisSwitch" checked />
+                </label>
+                <label class="pc-list-row" for="setPerspSwitch">
+                  <span id="setPerspLbl">Vista ortogonal</span>
+                  <input type="checkbox" class="pc-switch" id="setPerspSwitch" />
+                </label>
+                <label class="pc-list-row" for="setDepthSwitch">
+                  <span id="setDepthLbl">Guías de profundidad</span>
+                  <input type="checkbox" class="pc-switch" id="setDepthSwitch" checked />
+                </label>
+                <button class="pc-list-row pc-list-btn" id="setDepthOpBtn">
+                  <span id="setDepthOpLbl">Opacidad del plano</span>
+                  <span class="pc-row-badge" id="setDepthOpVal">50%</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="setSurfGridBtn">
+                  <span id="setSurfGridLbl">Rejilla de superficie</span>
+                  <span class="pc-row-badge" id="setSurfGridVal">DOT</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecInput">Entrada y Gestos</div>
+              <div class="pc-list-group">
+                <label class="pc-list-row" for="setStylusSwitch">
+                  <span id="setStylusLbl">Modo solo lápiz (Stylus)</span>
+                  <input type="checkbox" class="pc-switch" id="setStylusSwitch" />
+                </label>
+                <div class="pc-list-row">
+                  <span id="setGestLbl">Gesto de 2 dedos</span>
+                  <div class="pc-seg">
+                    <button class="pc-seg-btn active" id="setGestOrbit" data-gest="orbit">Órbita</button>
+                    <button class="pc-seg-btn" id="setGestPan" data-gest="pan">Paneo</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecBrush">Pincel y Exportación</div>
+              <div class="pc-list-group">
+                <label class="pc-list-row" for="setFlatSwitch">
+                  <span id="setFlatLbl">Pincel plano</span>
+                  <input type="checkbox" class="pc-switch" id="setFlatSwitch" />
+                </label>
+                <label class="pc-list-row" for="setSmoothSwitch">
+                  <span id="setSmoothLbl">Suavizado de trazo</span>
+                  <input type="checkbox" class="pc-switch" id="setSmoothSwitch" />
+                </label>
+                <label class="pc-list-row" for="setVelSwitch">
+                  <span id="setVelLbl">Grosor por velocidad</span>
+                  <input type="checkbox" class="pc-switch" id="setVelSwitch" checked />
+                </label>
+                <button class="pc-list-row pc-list-btn" id="setScaleBtn">
+                  <span id="setScaleLbl">Escala de exportación</span>
+                  <span class="pc-row-badge" id="setScaleVal">OFF</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecFiles">Guardado y Archivos</div>
+              <div class="pc-list-group">
+                <button class="pc-list-row pc-list-btn" id="setSaveBtn">
+                  <span id="setSaveLbl">Guardar en galería</span>
+                  <span class="pc-row-hint">⌘S</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="setSaveSk3dBtn">
+                  <span id="setSaveSk3dLbl">Guardar archivo</span>
+                  <span class="pc-row-hint">.sk3d</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="setSaveJsonBtn">
+                  <span id="setSaveJsonLbl">Guardar como JSON</span>
+                  <span class="pc-row-hint">.json</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="setOpenFileBtn">
+                  <span id="setOpenFileLbl">Abrir archivo…</span>
+                  <span class="pc-row-hint">↗</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecSceneActions">Escena</div>
+              <div class="pc-list-group">
+                <button class="pc-list-row pc-list-btn" id="setResetViewBtn">
+                  <span id="setResetViewLbl">Restablecer cámara</span>
+                  <span class="pc-row-hint">⌂</span>
+                </button>
+                <button class="pc-list-row pc-list-btn pc-row-danger" id="setClearBtn">
+                  <span id="setClearLbl">Limpiar trazos del lienzo</span>
+                  <span class="pc-row-hint" id="setClearHint">×</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pop-section">
+              <div class="pop-label" id="setSecSupport">Apoyo</div>
+              <div class="pc-list-group">
+                <a class="pc-list-row pc-list-btn pc-row-donate" id="setDonateBtn" href="https://ko-fi.com/kipzitox" target="_blank" rel="noopener noreferrer">
+                  <span class="pc-donate-text">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+                      <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+                      <path d="M9.5 11.8c0-.9.8-1.6 1.7-1.6.5 0 .9.2 1.3.6.4-.4.8-.6 1.3-.6.9 0 1.7.7 1.7 1.6 0 1.4-1.7 2.5-3 3.5-1.3-1-3-2.1-3-3.5z" fill="currentColor" stroke="none"/>
+                    </svg>
+                    <span id="setDonateLbl">Donar en Ko-fi</span>
+                  </span>
+                  <span class="pc-row-hint">↗</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
       </div>
-      <!-- Migrated from the engine's floating CONTROL panel: view presets
-           and gizmo controls now live in the topbar (MD3 popover). -->
-      <div class="tool-group pop-anchor">
-        <button class="icon-btn" id="viewBtn" title="Vista y gizmo" aria-haspopup="dialog" aria-expanded="false">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg>
-        </button>
-        <div class="md-popover md-popover-wide hidden" id="viewPop" role="dialog" aria-label="Vista y gizmo">
-          <div class="pop-section">
-            <div class="pop-label">Vista</div>
-            <div class="chip-row">
-              <button class="chip" id="viewAllBtn" title="Restablecer vista">Todo</button>
-              <button class="chip" id="viewFrontBtn" title="Alinear cámara a la cara del plano">Frontal</button>
-              <button class="chip" id="viewPlaneBtn" title="Plano de dibujo">Plano</button>
-              <button class="chip" id="viewResetBtn" title="Restablecer cámara">⌂</button>
+
+      <!-- Center: Subtle editable canvas title -->
+      <div class="pc-bar-center">
+        <span class="editor-title" id="editorTitle" role="button" tabindex="0" title="Renombrar proyecto">Sin título</span>
+      </div>
+
+      <!-- Right zone: Save + File Menu + Brush + Eraser + Layers + Color Circle -->
+      <div class="pc-bar-right">
+        <button class="pc-save-pill" id="saveBtn" title="Guardar proyecto (⌘S)">Guardar</button>
+
+        <div class="pop-anchor">
+          <button class="pc-top-icon" id="fileMenuBtn" title="Guardar como, abrir archivo y exportar" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/>
+              <polyline points="7 3 7 8 15 8"/>
+            </svg>
+          </button>
+          <div class="pc-popover pc-popover-right hidden" id="filePop" role="dialog" aria-label="Guardar y archivos">
+            <div class="pc-pop-caret"></div>
+            <div class="pc-pop-header">
+              <h2 class="pc-pop-title" id="filePopTitle">Archivo y Guardado</h2>
             </div>
-          </div>
-          <div class="pop-section">
-            <div class="pop-label">Gizmo</div>
-            <div class="chip-row">
-              <button class="chip" id="gizResetBtn" title="Resetear transformación">RESET</button>
-              <button class="chip" id="gizSnapBtn" title="Ajuste 45°">45°</button>
-              <button class="chip" id="gizFaceBtn" title="Alinear cámara a la cara">FACE</button>
-              <button class="chip" id="gizLocalBtn" title="Gizmo local 3D">@LCL</button>
-              <button class="chip" id="gizAxsBtn" title="Ejes local/mundo">AXS</button>
+            <div class="pop-section">
+              <div class="pop-label" id="fileSecSave">Proyecto</div>
+              <div class="pc-list-group">
+                <button class="pc-list-row pc-list-btn" id="fmSaveBtn">
+                  <span id="fmSaveLbl">Guardar en galería</span>
+                  <span class="pc-row-hint">⌘S</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="fmSaveSk3dBtn">
+                  <span id="fmSaveSk3dLbl">Guardar archivo</span>
+                  <span class="pc-row-hint">.sk3d</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="fmSaveJsonBtn">
+                  <span id="fmSaveJsonLbl">Guardar como JSON</span>
+                  <span class="pc-row-hint">.json</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="fmOpenFileBtn">
+                  <span id="fmOpenFileLbl">Abrir archivo…</span>
+                  <span class="pc-row-hint">↗</span>
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="pop-section">
-            <div class="pop-label">Plano de dibujo</div>
-            <div class="chip-row" id="planeChips">
-              <button class="chip" data-plane="xz">Frontal</button>
-              <button class="chip" data-plane="xy">Superior</button>
-              <button class="chip" data-plane="yz">Lateral</button>
-            </div>
-          </div>
-          <div class="pop-section">
-            <div class="pop-label">Superficie</div>
-            <div class="chip-row" id="surfChips">
-              <button class="chip" data-surf="plane">Plano</button>
-              <button class="chip" data-surf="cube">Cubo</button>
-              <button class="chip" data-surf="sphere">Esfera</button>
-              <button class="chip" data-surf="cylinder">Cilindro</button>
-              <button class="chip" data-surf="cone">Cono</button>
+            <div class="pop-section">
+              <div class="pop-label" id="fileSecExport">Exportar</div>
+              <div class="pc-list-group">
+                <button class="pc-list-row pc-list-btn" id="fmExportPngBtn">
+                  <span id="fmExportPngLbl">Exportar imagen</span>
+                  <span class="pc-row-hint">PNG</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="fmExportGlbBtn">
+                  <span id="fmExportGlbLbl">Exportar modelo 3D</span>
+                  <span class="pc-row-hint">GLB</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="fmExportObjBtn">
+                  <span id="fmExportObjLbl">Exportar malla</span>
+                  <span class="pc-row-hint">OBJ</span>
+                </button>
+                <button class="pc-list-row pc-list-btn" id="fmExportUsdBtn">
+                  <span id="fmExportUsdLbl">Exportar escena Apple</span>
+                  <span class="pc-row-hint">USDZ</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      <div class="tool-group pop-anchor">
-        <button class="icon-btn" id="layersBtn" title="Capas" aria-haspopup="dialog" aria-expanded="false">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 6-10 6L2 8z"/><path d="m2 12 10 6 10-6"/><path d="m2 16 10 6 10-6"/></svg>
-        </button>
-        <div class="md-popover hidden" id="layersPop" role="dialog" aria-label="Capas">
-          <div class="pop-section">
-            <div class="pop-label">Capas</div>
+
+        <div class="tool-group">
+          <button class="pc-top-icon tool-btn active" data-tool="draw" title="Pincel (Dibujar)">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m18.37 2.63 1.4 1.4a2 2 0 0 1 0 2.82L9.12 17.5a2 2 0 0 1-.88.5l-4.24 1.06 1.06-4.24a2 2 0 0 1 .5-.88L15.55 2.63a2 2 0 0 1 2.82 0Z"/>
+              <path d="m14.5 5.5 4 4"/>
+            </svg>
+          </button>
+          <button class="pc-top-icon tool-btn" data-tool="erase" title="Borrador">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m7 21-4.3-4.3a1.7 1.7 0 0 1 0-2.4l9.6-9.6a1.7 1.7 0 0 1 2.4 0l4.3 4.3a1.7 1.7 0 0 1 0 2.4L13 21z"/>
+              <path d="M22 21H7M5 13l6 6"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Layers (Stacked squares) -->
+        <div class="pop-anchor">
+          <button class="pc-top-icon" id="layersBtn" title="Capas" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="13" height="13" rx="2.2"/>
+              <path d="M9 20h9a2 2 0 0 0 2-2V9"/>
+            </svg>
+          </button>
+          <div class="pc-popover pc-popover-right hidden" id="layersPop" role="dialog" aria-label="Capas">
+            <div class="pc-pop-caret"></div>
+            <div class="pc-pop-header pc-pop-header-row">
+              <h2 class="pc-pop-title">Capas</h2>
+              <button class="pc-mini-add" id="addLayerBtn" title="Nueva capa">+</button>
+            </div>
             <div class="layer-list" id="layerList"></div>
             <div class="layer-actions">
-              <button class="chip" id="addLayerBtn" title="Nueva capa">+ Capa</button>
-              <button class="chip danger-chip" id="delLayerBtn" title="Eliminar capa activa">Eliminar</button>
+              <button class="chip danger-chip" id="delLayerBtn" title="Eliminar capa activa">Eliminar capa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Color & Brush Studio Popover -->
+        <div class="pop-anchor">
+          <button class="pc-color-trigger" id="brushBtn" title="Color y pincel" aria-haspopup="dialog" aria-expanded="false">
+            <span class="brush-dot" id="brushColorDot"></span>
+          </button>
+          <div class="pc-popover pc-popover-right hidden" id="brushPop" role="dialog" aria-label="Color y pincel">
+            <div class="pc-pop-caret"></div>
+            <div class="pc-pop-header">
+              <h2 class="pc-pop-title">Color y Pincel</h2>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Paleta</div>
+              <div class="swatch-row" id="brushSwatches">
+                <button class="swatch active" data-c="#000000" style="background:#000000" title="Negro"></button>
+                <button class="swatch" data-c="#ffffff" style="background:#ffffff" title="Blanco"></button>
+                <button class="swatch" data-c="#c0392b" style="background:#c0392b" title="Rojo"></button>
+                <button class="swatch" data-c="#2563a8" style="background:#2563a8" title="Azul"></button>
+                <button class="swatch" data-c="#1a9940" style="background:#1a9940" title="Verde"></button>
+                <button class="swatch" data-c="#e67e22" style="background:#e67e22" title="Naranja"></button>
+                <label class="swatch swatch-custom" title="Color personalizado">
+                  <input type="color" id="brushColorInput" value="#2a9d8f" />
+                </label>
+              </div>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Tamaño <span class="pop-value" id="brushSizeLbl">1</span></div>
+              <input type="range" id="brushSizeRange" class="pop-slider" min="1" max="20" step="1" value="1" />
+              <div class="chip-row" id="brushSizeChips">
+                <button class="chip sz-chip" data-sz="1">1</button>
+                <button class="chip sz-chip" data-sz="3">3</button>
+                <button class="chip sz-chip" data-sz="6">6</button>
+                <button class="chip sz-chip" data-sz="10">10</button>
+              </div>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Opacidad <span class="pop-value" id="brushOpacityLbl">95</span></div>
+              <input type="range" id="brushOpacityRange" class="pop-slider" min="10" max="100" step="1" value="95" />
+              <div class="chip-row" id="brushOpacityChips">
+                <button class="chip op-chip" data-op="30">30</button>
+                <button class="chip op-chip" data-op="60">60</button>
+                <button class="chip op-chip active" data-op="95">95</button>
+              </div>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Modo de trazo</div>
+              <div class="chip-row">
+                <button class="chip" id="flatChip" title="Pincel plano (F)">Plano</button>
+                <button class="chip" id="smoothChip" title="Suavizado (S)">Suave</button>
+                <button class="chip" id="velChip" title="Taper por velocidad (W)">Velocidad</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
-      <div class="tool-group">
-        <button class="icon-btn" id="panelsBtn" title="Paneles" aria-pressed="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
-        </button>
-      </div>
-      <div class="tool-group">
-        <button class="btn btn-primary btn-sm" id="saveBtn">Guardar</button>
-        <button class="icon-btn" id="exportPngBtn" title="Exportar PNG">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-        </button>
-        <button class="icon-btn" id="exportGlbBtn" title="Exportar GLB">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-        </button>
-        <button class="icon-btn" id="exportObjBtn" title="Exportar OBJ">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/></svg>
-        </button>
-        <button class="icon-btn" id="exportUsdBtn" title="Exportar USD (usdz)">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        </button>
-      </div>
-    </div>
-    <div class="editor-body">
-      <aside class="editor-sidebar procreate-bar" aria-label="Propiedades de pincel">
-        <div class="procreate-control">
-          <div class="procreate-value" id="sideBrushSizeLbl">2</div>
-          <div class="procreate-slider-wrap">
-            <input type="range" id="sideBrushSize" class="procreate-slider" min="1" max="20" step="1" value="2" orient="vertical" />
-          </div>
-          <div class="procreate-icon" title="Grosor">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20V4"/><path d="M7 15l5 5 5-5"/><circle cx="12" cy="5" r="2" fill="currentColor" stroke="none"/></svg>
-          </div>
-        </div>
-        <div class="procreate-control">
-          <div class="procreate-value" id="sideBrushOpacityLbl">95</div>
-          <div class="procreate-slider-wrap">
-            <input type="range" id="sideBrushOpacity" class="procreate-slider" min="10" max="100" step="1" value="95" orient="vertical" />
-          </div>
-          <div class="procreate-icon" title="Opacidad">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18"/><path d="M3 12h18" opacity=".35"/><circle cx="12" cy="12" r="4"/></svg>
-          </div>
-        </div>
-      </aside>
+    </header>
+
+    <div class="editor-body right-hand" id="editorBody">
       <div class="engine-host">
-        <iframe id="engineFrame" src="./engine/" title="feathcraft Engine"></iframe>
+        <iframe id="engineFrame" src="about:blank" title="feathcraft Engine"></iframe>
         <div id="engineLoading" class="engine-loading">
           <div class="spinner"></div>
           <p>Cargando motor 3D…</p>
         </div>
       </div>
+
+      <!-- Procreate Floating Vertical Brush & History Bar -->
+      <aside class="procreate-bar" aria-label="Propiedades de pincel y deshacer">
+        <div class="procreate-control" title="Tamaño del pincel">
+          <div class="procreate-value" id="sideBrushSizeLbl">2</div>
+          <div class="procreate-slider-wrap">
+            <input type="range" id="sideBrushSize" class="procreate-slider" min="1" max="20" step="1" value="2" orient="vertical" />
+          </div>
+        </div>
+
+        <button class="procreate-mod-btn" id="procreateModBtn" title="Color y propiedades del pincel" aria-label="Color y propiedades del pincel">
+          <span class="procreate-mod-square"></span>
+        </button>
+
+        <div class="procreate-control" title="Opacidad del pincel">
+          <div class="procreate-value" id="sideBrushOpacityLbl">95</div>
+          <div class="procreate-slider-wrap">
+            <input type="range" id="sideBrushOpacity" class="procreate-slider" min="10" max="100" step="1" value="95" orient="vertical" />
+          </div>
+        </div>
+
+        <div class="procreate-history">
+          <button class="procreate-hist-btn" id="undoBtn" title="Deshacer" disabled>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 14 4 9l5-5"/><path d="M4 9h10a5 5 0 0 1 0 10h-1"/>
+            </svg>
+          </button>
+          <button class="procreate-hist-btn" id="redoBtn" title="Rehacer" disabled>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m15 14 5-5-5-5"/><path d="M20 9H10a5 5 0 0 0 0 10h1"/>
+            </svg>
+          </button>
+        </div>
+      </aside>
     </div>
   </div>
 
-  <!-- ============ SHEET (options / rename) ============ -->
+  <!-- ============ SHEET (options / rename / settings) ============ -->
   <div id="sheetBackdrop" class="backdrop hidden">
     <div class="sheet">
       <div class="sheet-title" id="sheetTitle">Opciones</div>

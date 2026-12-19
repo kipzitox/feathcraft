@@ -352,10 +352,18 @@ function startRecordViews() {
   document.getElementById('pages').classList.remove('open');
   document.body.classList.remove('views-open', 'pages-open');
 
+  function _restoreRecOverlays() {
+    gridH.visible = _recOverlayState.grid;
+    axisGroup.visible = _recOverlayState.axis;
+    surfGroup.visible = _recOverlayState.surf;
+    window._recOverlayState = null;
+    markDirty();
+  }
+
   var stream;
-  try { stream = canvasEl.captureStream(30); } catch (ex) { toast('Recording failed: ' + ex.message); return; }
+  try { stream = canvasEl.captureStream(30); } catch (ex) { _restoreRecOverlays(); toast('Recording failed: ' + ex.message); return; }
   var recorder;
-  try { recorder = new MediaRecorder(stream, { mimeType: mimeType, videoBitsPerSecond: 4000000 }); } catch (ex) { toast('Recording failed: ' + ex.message); return; }
+  try { recorder = new MediaRecorder(stream, { mimeType: mimeType, videoBitsPerSecond: 4000000 }); } catch (ex) { _restoreRecOverlays(); toast('Recording failed: ' + ex.message); return; }
   var chunks = [];
   _recState = { recorder: recorder, chunks: chunks, cancelled: false };
   recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) chunks.push(e.data); };
@@ -368,7 +376,8 @@ function startRecordViews() {
     promptExportName('sketch3d-views', '.webm', function (name) {
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a'); a.href = url; a.download = name + '.webm'; a.click();
-      URL.revokeObjectURL(url); toast('Recording saved');
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
+      toast('Recording saved');
     });
   };
   recorder.onerror = function () {
