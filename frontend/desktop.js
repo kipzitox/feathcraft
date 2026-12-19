@@ -205,8 +205,11 @@
   // the low-level internals and wrap them to the { invoke } shape we use.
   var __TAURI_INTERNALS__ = (typeof window !== "undefined") ? window.__TAURI_INTERNALS__ : null;
   var TAURI = null;
+  var TAURI_RAW_INVOKE = null;
   if (__TAURI_INTERNALS__ && typeof __TAURI_INTERNALS__.invoke === "function") {
     TAURI = { invoke: function (cmd, args) { return __TAURI_INTERNALS__.invoke(cmd, args || {}); } };
+    // Full invoke (with headers/raw body) needed by the fs plugin write_file.
+    TAURI_RAW_INVOKE = function (cmd, args, options) { return __TAURI_INTERNALS__.invoke(cmd, args || {}, options); };
   } else if (typeof window !== "undefined" && window.__TAURI__ && window.__TAURI__.core) {
     TAURI = window.__TAURI__.core;
   }
@@ -1215,10 +1218,7 @@
         var fname = fd.name || "export";
         if (!fd.b64) break;
         if (TAURI) {
-          TAURI.invoke("save_export", { name: fname, b64: fd.b64 }).then(function (path) {
-            toast("Guardado: " + (String(path || "").split(/[\\/]/).pop()));
-            if (path) { TAURI.invoke("plugin:opener|open", { path: path }).catch(function () {}); }
-          }).catch(function (e) { console.error("save_export", e); toast("Error al exportar"); });
+          saveExportFile(fname, fd.b64).catch(function (e) { console.error("fileExport", e); toast("Error al exportar"); });
         } else {
           try {
             downloadBlob(fname, b64ToBlob(fd.b64, mimeForFilename(fname)));
@@ -1585,6 +1585,59 @@
     return new Blob([arr], { type: mime || "application/octet-stream" });
   }
 
+  function b64ToBytes(data) {
+    var payload = String(data || "").split(",").pop();
+    var bin = atob(payload);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  // Save an export through the native save dialog (SAF on Android) so the file
+  // lands somewhere the user can see it: Downloads, Pictures (gallery), etc.
+  // Falls back to the app data dir only if the dialog/write is unavailable.
+  function saveExportFile(fname, b64) {
+    var name = String(fname || "export");
+    var ext = (name.split(".").pop() || "").toLowerCase();
+    if (TAURI_RAW_INVOKE) {
+      return TAURI_RAW_INVOKE("plugin:dialog|save", {
+        options: {
+          title: "Guardar " + name,
+          defaultPath: name,
+          filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : []
+        }
+      }).then(function (path) {
+        if (!path) { toast("Cancelado"); return null; }
+        return TAURI_RAW_INVOKE("plugin:fs|write_file", b64ToBytes(b64), {
+          headers: {
+            path: encodeURIComponent(path),
+            options: encodeURIComponent(JSON.stringify({ create: true }))
+          }
+        }).then(function () {
+          toast("Guardado: " + String(path).split(/[\\/]/).pop());
+          return path;
+        });
+      }).catch(function (e) {
+        console.error("save dialog", e);
+        if (TAURI) {
+          return TAURI.invoke("save_export", { name: name, b64: b64 }).then(function (path) {
+            toast("Guardado en datos de la app: " + String(path || "").split(/[\\/]/).pop());
+            return path;
+          }).catch(function (err) { console.error("save_export", err); toast("Error al guardar"); return null; });
+        }
+        toast("Error al guardar");
+        return null;
+      });
+    }
+    if (TAURI) {
+      return TAURI.invoke("save_export", { name: name, b64: b64 }).then(function (path) {
+        toast("Guardado: " + String(path || "").split(/[\\/]/).pop());
+        return path;
+      }).catch(function (e) { console.error("save_export", e); toast("Error al guardar"); return null; });
+    }
+    return Promise.resolve(null);
+  }
+
   function doExport(fmt, label) {
     var bridge = getEngineBridge();
     if (!bridge) { toast("Motor no disponible"); return; }
@@ -1597,9 +1650,7 @@
       var ext = (r && r.ext) || fmt;
       var fname = (name || "sketch") + "." + ext;
       if (TAURI) {
-        TAURI.invoke("save_export", { name: fname, b64: data }).then(function (path) {
-          toast("Exportado: " + String(path).split(/[\\/]/).pop());
-        }).catch(function (e) { console.error("save_export", e); toast("Error al guardar"); });
+        saveExportFile(fname, data).catch(function (e) { console.error("doExport", e); toast("Error al guardar"); });
       } else {
         // Fallback navegador (dev): descarga directa
         try {
@@ -2381,9 +2432,7 @@
   function exportFilePayload(fname, jsonObj) {
     var jsonStr = JSON.stringify(jsonObj, null, 2);
     if (TAURI) {
-      return TAURI.invoke("save_export", { name: fname, b64: textToB64(jsonStr) }).then(function (path) {
-        toast((currentLang() === "en" ? "Saved: " : "Guardado: ") + String(path || fname).split(/[\\/]/).pop());
-      }).catch(function (e) {
+      return saveExportFile(fname, textToB64(jsonStr)).catch(function (e) {
         console.error("exportFilePayload", e);
         toast("Error al exportar");
       });
