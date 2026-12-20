@@ -1141,3 +1141,6 @@ html, body {
   background: transparent; color: var(--on-surface); border-radius: 999px;
   font-size: 11px; padding: 3px 0; cursor: pointer;
 }
+
+/* Shared left bar: opacity is disabled while the eraser is active */
+.procreate-control.is-disabled { opacity: .35; pointer-events: none; }

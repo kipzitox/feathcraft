@@ -546,12 +546,62 @@
         </div>
 
         <div class="tool-group">
-          <button class="pc-top-icon tool-btn active" data-tool="draw" title="Pincel (Dibujar)">
+
+          <div class="pop-anchor">
+          <button class="pc-top-icon tool-btn active" id="drawBtn" data-tool="draw" aria-haspopup="dialog" aria-expanded="false" title="Pincel (Dibujar)">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <path d="m18.37 2.63 1.4 1.4a2 2 0 0 1 0 2.82L9.12 17.5a2 2 0 0 1-.88.5l-4.24 1.06 1.06-4.24a2 2 0 0 1 .5-.88L15.55 2.63a2 2 0 0 1 2.82 0Z"/>
               <path d="m14.5 5.5 4 4"/>
             </svg>
           </button>
+            <div class="pc-popover pc-popover-right hidden" id="brushPop" role="dialog" aria-label="Pincel">
+              <div class="pc-pop-caret"></div>
+              <div class="pc-pop-header">
+                <h2 class="pc-pop-title">Pincel</h2>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Tamaño <span class="pop-value" id="brushSizeLbl">1</span></div>
+                <input type="range" id="brushSizeRange" class="pop-slider" min="1" max="20" step="1" value="1" />
+                <div class="chip-row" id="brushSizeChips">
+                  <button class="chip sz-chip" data-sz="1">1</button>
+                  <button class="chip sz-chip" data-sz="3">3</button>
+                  <button class="chip sz-chip" data-sz="6">6</button>
+                  <button class="chip sz-chip" data-sz="10">10</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Opacidad <span class="pop-value" id="brushOpacityLbl">95</span></div>
+                <input type="range" id="brushOpacityRange" class="pop-slider" min="10" max="100" step="1" value="95" />
+                <div class="chip-row" id="brushOpacityChips">
+                  <button class="chip op-chip" data-op="30">30</button>
+                  <button class="chip op-chip" data-op="60">60</button>
+                  <button class="chip op-chip active" data-op="95">95</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Modo de trazo</div>
+                <div class="chip-row">
+                  <button class="chip" id="flatChip" title="Pincel plano (F)">Plano</button>
+                  <button class="chip" id="smoothChip" title="Suavizado (S)">Suave</button>
+                  <button class="chip" id="velChip" title="Taper por velocidad (W)">Velocidad</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Asistencia</div>
+                <div class="chip-row">
+                  <button class="chip" id="mirrorChip" title="Simetría horizontal (espejo)">Espejo</button>
+                  <button class="chip" id="rulerChip" title="Trazo recto (regla)">Regla</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Pinceles</div>
+                <div class="brush-preset-list" id="brushPresetList"></div>
+                <div class="chip-row">
+                  <button class="chip" id="saveBrushPresetBtn" title="Guardar el pincel actual">+ Guardar pincel</button>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="pop-anchor">
             <button class="pc-top-icon tool-btn" id="eraserBtn" data-tool="erase" title="Borrador" aria-haspopup="dialog" aria-expanded="false">
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -576,8 +626,17 @@
                 <input type="range" id="eraserSizeRange" class="pop-slider" min="5" max="60" step="1" value="22" />
               </div>
               <div class="pop-section">
+                <div class="pop-label">Alcance</div>
+                <div class="chip-row">
+                  <button class="chip active" id="eraseActiveLayerChip" title="Borrar solo la capa activa">Solo capa activa</button>
+                </div>
+              </div>
+              <div class="pop-section">
                 <div class="chip-row">
                   <button class="chip" id="eraseUndoBtn">Deshacer</button>
+                  <button class="chip" id="eraseRedoBtn">Rehacer</button>
+                </div>
+                <div class="chip-row">
                   <button class="chip danger-chip" id="eraseLayerBtn">Borrar capa</button>
                 </div>
               </div>
@@ -617,10 +676,10 @@
           <button class="pc-color-trigger" id="brushBtn" title="Color y pincel" aria-haspopup="dialog" aria-expanded="false">
             <span class="brush-dot" id="brushColorDot"></span>
           </button>
-          <div class="pc-popover pc-popover-right hidden" id="brushPop" role="dialog" aria-label="Color y pincel">
+          <div class="pc-popover pc-popover-right hidden" id="colorPop" role="dialog" aria-label="Color">
             <div class="pc-pop-caret"></div>
             <div class="pc-pop-header">
-              <h2 class="pc-pop-title">Color y Pincel</h2>
+              <h2 class="pc-pop-title">Color</h2>
             </div>
             <div class="pop-section">
               <div class="pop-label">Paleta</div>
@@ -634,47 +693,6 @@
                 <label class="swatch swatch-custom" title="Color personalizado">
                   <input type="color" id="brushColorInput" value="#2a9d8f" />
                 </label>
-              </div>
-            </div>
-            <div class="pop-section">
-              <div class="pop-label">Tamaño <span class="pop-value" id="brushSizeLbl">1</span></div>
-              <input type="range" id="brushSizeRange" class="pop-slider" min="1" max="20" step="1" value="1" />
-              <div class="chip-row" id="brushSizeChips">
-                <button class="chip sz-chip" data-sz="1">1</button>
-                <button class="chip sz-chip" data-sz="3">3</button>
-                <button class="chip sz-chip" data-sz="6">6</button>
-                <button class="chip sz-chip" data-sz="10">10</button>
-              </div>
-            </div>
-            <div class="pop-section">
-              <div class="pop-label">Opacidad <span class="pop-value" id="brushOpacityLbl">95</span></div>
-              <input type="range" id="brushOpacityRange" class="pop-slider" min="10" max="100" step="1" value="95" />
-              <div class="chip-row" id="brushOpacityChips">
-                <button class="chip op-chip" data-op="30">30</button>
-                <button class="chip op-chip" data-op="60">60</button>
-                <button class="chip op-chip active" data-op="95">95</button>
-              </div>
-            </div>
-            <div class="pop-section">
-              <div class="pop-label">Modo de trazo</div>
-              <div class="chip-row">
-                <button class="chip" id="flatChip" title="Pincel plano (F)">Plano</button>
-                <button class="chip" id="smoothChip" title="Suavizado (S)">Suave</button>
-                <button class="chip" id="velChip" title="Taper por velocidad (W)">Velocidad</button>
-              </div>
-            </div>
-            <div class="pop-section">
-              <div class="pop-label">Asistencia</div>
-              <div class="chip-row">
-                <button class="chip" id="mirrorChip" title="Simetría horizontal (espejo)">Espejo</button>
-                <button class="chip" id="rulerChip" title="Trazo recto (regla)">Regla</button>
-              </div>
-            </div>
-            <div class="pop-section">
-              <div class="pop-label">Pinceles</div>
-              <div class="brush-preset-list" id="brushPresetList"></div>
-              <div class="chip-row">
-                <button class="chip" id="saveBrushPresetBtn" title="Guardar el pincel actual">+ Guardar pincel</button>
               </div>
             </div>
           </div>
@@ -704,7 +722,7 @@
           <span class="procreate-mod-square"></span>
         </button>
 
-        <div class="procreate-control" title="Opacidad del pincel">
+        <div class="procreate-control" id="sideOpacityControl" title="Opacidad del pincel">
           <div class="procreate-value" id="sideBrushOpacityLbl">95</div>
           <div class="procreate-slider-wrap">
             <input type="range" id="sideBrushOpacity" class="procreate-slider" min="10" max="100" step="1" value="95" orient="vertical" />

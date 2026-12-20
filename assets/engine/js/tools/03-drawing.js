@@ -140,12 +140,14 @@ function finStroke(){
 }
 
 // ── Eraser ───────────────────────────────────────────────────────
-var eraserRadius=22,eraserMode='stroke';
+var eraserRadius=22,eraserMode='stroke',eraserActiveLayerOnly=true;
 
 function setEraserRadius(v){eraserRadius=Math.max(4,Math.min(80,Math.round(+v||22)));return eraserRadius;}
 function getEraserRadius(){return eraserRadius;}
 function setEraserMode(m){eraserMode=(m==='partial')?'partial':'stroke';return eraserMode;}
 function getEraserMode(){return eraserMode;}
+function setEraserActiveLayerOnly(on){eraserActiveLayerOnly=!!on;return eraserActiveLayerOnly;}
+function getEraserActiveLayerOnly(){return eraserActiveLayerOnly;}
 
 // Rebuild one stroke from a run of points, keeping the source style.
 function _strokeFromRun(run,src){
@@ -209,6 +211,7 @@ function tryErase(px,py){
   var bestI=-1,bestDist=THRESH;
   for(let i=strokes.length-1;i>=0;i--){
     const s=strokes[i];
+    if(eraserActiveLayerOnly&&(s.layer!=null?s.layer:1)!==activeLayer)continue;
     s.mesh.updateMatrixWorld(false);
     var mw=s.mesh.matrixWorld;
     const step=Math.max(1,Math.floor(s.pts.length/60));
