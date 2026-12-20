@@ -140,11 +140,72 @@ function finStroke(){
 }
 
 // ── Eraser ───────────────────────────────────────────────────────
+var eraserRadius=22,eraserMode='stroke';
+
+function setEraserRadius(v){eraserRadius=Math.max(4,Math.min(80,Math.round(+v||22)));return eraserRadius;}
+function getEraserRadius(){return eraserRadius;}
+function setEraserMode(m){eraserMode=(m==='partial')?'partial':'stroke';return eraserMode;}
+function getEraserMode(){return eraserMode;}
+
+// Rebuild one stroke from a run of points, keeping the source style.
+function _strokeFromRun(run,src){
+  if(!run||run.length<2)return null;
+  var pts=run.map(function(p){return p.clone().applyMatrix4(src.mesh.matrix);});
+  var vels=computeVels(pts);
+  var g=new THREE.Group();
+  var tube=buildTube(pts,vels,src.color,src.sz,src.op,src.flat);
+  if(tube)g.add(tube);
+  if(!src.flat){
+    g.add(buildCap(pts[0],src.color,src.sz,src.op));
+    g.add(buildCap(pts[pts.length-1],src.color,src.sz,src.op));
+  }
+  g.matrixAutoUpdate=false;g.updateMatrix();
+  return {pts:pts,vels:vels,color:src.color,sz:src.sz,op:src.op,flat:src.flat,layer:src.layer,mesh:g,_depthKey:''};
+}
+
+// Remove only the points under the eraser and split the stroke into runs.
+function _eraseStrokeParts(s,index,px,py,radius){
+  _refreshRect();
+  var r=_cachedRect;
+  var sx=px-r.left,sy=py-r.top,W=r.width,H=r.height,ac=activeCam();
+  s.mesh.updateMatrixWorld(false);
+  var mw=s.mesh.matrixWorld;
+  var keep=[],removed=0;
+  for(var j=0;j<s.pts.length;j++){
+    var v=s.pts[j].clone().applyMatrix4(mw).project(ac);
+    var d=Math.hypot((v.x*.5+.5)*W-sx,(-v.y*.5+.5)*H-sy);
+    if(d<radius){removed++;keep.push(false);}
+    else keep.push(true);
+  }
+  if(!removed)return false;
+  var runs=[],cur=[];
+  for(var k=0;k<keep.length;k++){
+    if(keep[k])cur.push(s.pts[k]);
+    else{if(cur.length){runs.push(cur);cur=[];}}
+  }
+  if(cur.length)runs.push(cur);
+  var newStrokes=[];
+  runs.forEach(function(run){
+    var ns=_strokeFromRun(run,s);
+    if(ns)newStrokes.push(ns);
+  });
+  strokes.splice(index,1);
+  scene.remove(s.mesh);
+  if(!newStrokes.length){
+    pushUndo({type:'stroke_delete',stroke:s,index:index});
+  } else {
+    newStrokes.forEach(function(ns){scene.add(ns.mesh);strokes.push(ns);});
+    pushUndo({type:'stroke_erase_parts',oldStroke:s,oldIndex:index,newStrokes:newStrokes});
+  }
+  markDirty();
+  return true;
+}
+
 function tryErase(px,py){
   _refreshRect();
   var r=_cachedRect;
   const sx=px-r.left,sy=py-r.top,W=r.width,H=r.height,ac=activeCam();
-  const THRESH=22,tmpV=new THREE.Vector3();
+  const THRESH=eraserRadius,tmpV=new THREE.Vector3();
   var bestI=-1,bestDist=THRESH;
   for(let i=strokes.length-1;i>=0;i--){
     const s=strokes[i];
@@ -172,6 +233,7 @@ function tryErase(px,py){
   if(bestI>-1){
     const s=strokes[bestI];const i=bestI;
     if(s===_hoverStroke)setHoverStroke(null);
+    if(eraserMode==='partial')return _eraseStrokeParts(s,i,px,py,eraserRadius);
     pushUndo({type:'stroke_delete',stroke:s,index:i});
     strokes.splice(i,1);scene.remove(s.mesh);
     s.mesh.traverse(c=>{if(c.geometry)c.geometry.dispose();});

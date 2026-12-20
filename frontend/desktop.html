@@ -552,12 +552,37 @@
               <path d="m14.5 5.5 4 4"/>
             </svg>
           </button>
-          <button class="pc-top-icon tool-btn" data-tool="erase" title="Borrador">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m7 21-4.3-4.3a1.7 1.7 0 0 1 0-2.4l9.6-9.6a1.7 1.7 0 0 1 2.4 0l4.3 4.3a1.7 1.7 0 0 1 0 2.4L13 21z"/>
-              <path d="M22 21H7M5 13l6 6"/>
-            </svg>
-          </button>
+          <div class="pop-anchor">
+            <button class="pc-top-icon tool-btn" id="eraserBtn" data-tool="erase" title="Borrador" aria-haspopup="dialog" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m7 21-4.3-4.3a1.7 1.7 0 0 1 0-2.4l9.6-9.6a1.7 1.7 0 0 1 2.4 0l4.3 4.3a1.7 1.7 0 0 1 0 2.4L13 21z"/>
+                <path d="M22 21H7M5 13l6 6"/>
+              </svg>
+            </button>
+            <div class="pc-popover pc-popover-right hidden" id="eraserPop" role="dialog" aria-label="Borrador">
+              <div class="pc-pop-caret"></div>
+              <div class="pc-pop-header">
+                <h2 class="pc-pop-title">Borrador</h2>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Modo</div>
+                <div class="chip-row">
+                  <button class="chip active" id="eraseStrokeChip" title="Elimina el trazo completo">Trazo</button>
+                  <button class="chip" id="erasePartialChip" title="Borra solo la zona tocada">Parcial</button>
+                </div>
+              </div>
+              <div class="pop-section">
+                <div class="pop-label">Tamaño <span class="pop-value" id="eraserSizeLbl">22</span></div>
+                <input type="range" id="eraserSizeRange" class="pop-slider" min="5" max="60" step="1" value="22" />
+              </div>
+              <div class="pop-section">
+                <div class="chip-row">
+                  <button class="chip" id="eraseUndoBtn">Deshacer</button>
+                  <button class="chip danger-chip" id="eraseLayerBtn">Borrar capa</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Layers (Stacked squares) -->

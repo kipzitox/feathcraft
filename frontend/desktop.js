@@ -1183,6 +1183,7 @@
         syncLayerUI();
         syncSettingsPop();
         applyAssistSettings();
+        applyEraserSettings();
         updateSgValues();
         if (data && data.external && currentId && engineReady && !isLoadingProject) {
           saveCurrent(true);
@@ -1472,11 +1473,19 @@
   }
 
   document.querySelectorAll(".tool-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
       document.querySelectorAll(".tool-btn").forEach(function (b) { b.classList.remove("active"); });
       btn.classList.add("active");
       var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
       if (sdk && typeof sdk.setTool === "function") { try { sdk.setTool(btn.dataset.tool); } catch (e) {} }
+      // The eraser owns a settings panel, like Procreate's eraser settings.
+      if (btn.dataset.tool === "erase") {
+        togglePopover("eraserBtn", "eraserPop");
+        syncEraserUI();
+      } else {
+        closePopovers(null);
+      }
     });
   });
 
@@ -1691,6 +1700,7 @@
     { pop: "actionsPop", btn: "actionsBtn" },
     { pop: "filePop", btn: "fileMenuBtn" },
     { pop: "brushPop", btn: "brushBtn" },
+    { pop: "eraserPop", btn: "eraserBtn" },
     { pop: "viewPop", btn: "viewBtn" },
     { pop: "layersPop", btn: "layersBtn" },
     { pop: "settingsPop", btn: "editorSettingsBtn" }
@@ -2374,6 +2384,57 @@
       renderBrushPresets();
       toast("Pincel guardado");
     }, "Nombre del pincel");
+  });
+
+  // --- Eraser panel ---
+  function syncEraserUI() {
+    var w = engWin();
+    var size = 22, mode = "stroke";
+    try {
+      if (w && typeof w.getEraserRadius === "function") size = w.getEraserRadius();
+      if (w && typeof w.getEraserMode === "function") mode = w.getEraserMode();
+    } catch (e) {}
+    var lbl = document.getElementById("eraserSizeLbl"); if (lbl) lbl.textContent = size;
+    var rng = document.getElementById("eraserSizeRange"); if (rng && document.activeElement !== rng) rng.value = size;
+    var sc = document.getElementById("eraseStrokeChip"); if (sc) sc.classList.toggle("active", mode !== "partial");
+    var pc = document.getElementById("erasePartialChip"); if (pc) pc.classList.toggle("active", mode === "partial");
+  }
+  function applyEraserSettings() {
+    var w = engWin();
+    try {
+      if (w && typeof w.setEraserRadius === "function") w.setEraserRadius(+getSetting("eraserSize", "22") || 22);
+      if (w && typeof w.setEraserMode === "function") w.setEraserMode(getSetting("eraserMode", "stroke"));
+    } catch (e) {}
+    syncEraserUI();
+  }
+  var eraserSizeRange = document.getElementById("eraserSizeRange");
+  if (eraserSizeRange) eraserSizeRange.addEventListener("input", function () {
+    var v = Math.round(+eraserSizeRange.value || 22);
+    var w = engWin();
+    try { if (w && typeof w.setEraserRadius === "function") w.setEraserRadius(v); } catch (e) {}
+    setSetting("eraserSize", String(v));
+    syncEraserUI();
+  });
+  [["eraseStrokeChip", "stroke"], ["erasePartialChip", "partial"]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (!el) return;
+    el.addEventListener("click", function () {
+      var w = engWin();
+      try { if (w && typeof w.setEraserMode === "function") w.setEraserMode(pair[1]); } catch (e) {}
+      setSetting("eraserMode", pair[1]);
+      syncEraserUI();
+    });
+  });
+  var eraseUndoBtn = document.getElementById("eraseUndoBtn");
+  if (eraseUndoBtn) eraseUndoBtn.addEventListener("click", function () {
+    var w = engWin();
+    try { if (w && typeof w.undo === "function") w.undo(); } catch (e) {}
+    refreshHistoryState();
+  });
+  var eraseLayerBtn = document.getElementById("eraseLayerBtn");
+  if (eraseLayerBtn) eraseLayerBtn.addEventListener("click", function () {
+    layerCall("clearLayer", activeLayerIdx());
+    afterLayerAction();
   });
 
   // --- Layers: Procreate-style actions ---

@@ -64,6 +64,18 @@ function _undoBody() {
       markDirty();
       return;
     }
+    if (a.type === 'stroke_erase_parts') {
+      a.newStrokes.forEach(function (s) {
+        var k = strokes.indexOf(s);
+        if (k > -1) { strokes.splice(k, 1); scene.remove(s.mesh); }
+      });
+      strokes.splice(a.oldIndex, 0, a.oldStroke);
+      scene.add(a.oldStroke.mesh);
+      _redoStack.push(a);
+      _lastPlaneKey = '';
+      markDirty();
+      return;
+    }
     if (a.type === 'stroke_delete') {
       scene.add(a.stroke.mesh);
       strokes.splice(a.index, 0, a.stroke);
@@ -144,6 +156,15 @@ function _redoBody() {
       });
       _undoStack.push(a);
       applyLayerVisibility();
+      _lastPlaneKey = '';
+      markDirty();
+      return;
+    }
+    if (a.type === 'stroke_erase_parts') {
+      var ek = strokes.indexOf(a.oldStroke);
+      if (ek > -1) { strokes.splice(ek, 1); scene.remove(a.oldStroke.mesh); }
+      a.newStrokes.forEach(function (s) { scene.add(s.mesh); strokes.push(s); });
+      _undoStack.push(a);
       _lastPlaneKey = '';
       markDirty();
       return;
