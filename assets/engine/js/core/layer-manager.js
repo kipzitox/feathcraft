@@ -161,9 +161,9 @@ function showMergeLayerRow(show) {
   if (row) row.style.display = show ? 'flex' : 'none';
 }
 
-function mergeLayer(srcLayer) {
+function mergeLayer(srcLayer, targetLayer) {
   var n = getLayerCount();
-  var target = n - 1; // merge into last layer (Fusionada by default)
+  var target = (targetLayer != null) ? (targetLayer | 0) : n - 1; // default: last layer (Fusionada)
   if (srcLayer === target) { if (typeof toast === 'function') toast('Selecciona otra capa'); return; }
   var toMerge = strokes.filter(function (s) { return (s.layer != null ? s.layer : 1) === srcLayer; });
   if (!toMerge.length) { if (typeof toast === 'function') toast('Nada en la capa'); return; }
@@ -212,6 +212,115 @@ function mergeLayer(srcLayer) {
   markDirty();
   emitLayerChanged();
   if (typeof toast === 'function') toast('Fusionado');
+}
+
+// ── Procreate-style layer operations ─────────────────────────────
+function mergeLayerDown(i) {
+  i = i | 0;
+  if (i <= 0) { if (typeof toast === 'function') toast('No hay capa inferior'); return false; }
+  mergeLayer(i, i - 1);
+  return true;
+}
+
+function renameLayer(i, name) {
+  i = i | 0;
+  if (i < 0 || i >= getLayerCount()) return false;
+  layerNames[i] = String(name == null ? '' : name).trim() || ('Capa ' + (i + 1));
+  emitLayerChanged();
+  return true;
+}
+
+function _swapActionLayerRef(a, x, y) {
+  if (!a) return;
+  function sw(s) {
+    if (!s || s.layer == null) return;
+    if (s.layer === x) s.layer = y; else if (s.layer === y) s.layer = x;
+  }
+  sw(a.stroke); sw(a.mergedStroke);
+  if (Array.isArray(a.origStrokes)) a.origStrokes.forEach(sw);
+  if (Array.isArray(a.replacedMerged)) a.replacedMerged.forEach(sw);
+  if (Array.isArray(a.strokes)) a.strokes.forEach(sw);
+  if (Array.isArray(a.items)) a.items.forEach(function (it) { sw(it.stroke); });
+  if (a.srcLayer === x) a.srcLayer = y; else if (a.srcLayer === y) a.srcLayer = x;
+}
+
+function moveLayer(i, dir) {
+  i = i | 0;
+  var n = getLayerCount(), j = i + (dir < 0 ? -1 : 1);
+  if (i < 0 || i >= n || j < 0 || j >= n) return false;
+  var t;
+  t = layerVisible[i]; layerVisible[i] = layerVisible[j]; layerVisible[j] = t;
+  t = layerNames[i]; layerNames[i] = layerNames[j]; layerNames[j] = t;
+  t = layerColors[i]; layerColors[i] = layerColors[j]; layerColors[j] = t;
+  strokes.forEach(function (s) {
+    var l = s.layer != null ? s.layer : 1;
+    if (l === i) s.layer = j; else if (l === j) s.layer = i;
+  });
+  if (typeof _undoStack !== 'undefined') _undoStack.forEach(function (a) { _swapActionLayerRef(a, i, j); });
+  if (typeof _redoStack !== 'undefined') _redoStack.forEach(function (a) { _swapActionLayerRef(a, i, j); });
+  if (activeLayer === i) activeLayer = j; else if (activeLayer === j) activeLayer = i;
+  applyLayerVisibility();
+  emitLayerChanged();
+  markDirty();
+  return true;
+}
+
+function clearLayer(i) {
+  i = i | 0;
+  if (i < 0 || i >= getLayerCount()) return false;
+  var items = [];
+  for (var si = strokes.length - 1; si >= 0; si--) {
+    var s = strokes[si];
+    if ((s.layer != null ? s.layer : 1) === i) {
+      items.push({ stroke: s, index: si });
+      scene.remove(s.mesh);
+      strokes.splice(si, 1);
+    }
+  }
+  if (!items.length) { if (typeof toast === 'function') toast('La capa está vacía'); return false; }
+  items.sort(function (a, b) { return a.index - b.index; });
+  pushUndo({ type: 'layer_clear', items: items });
+  applyLayerVisibility();
+  emitLayerChanged();
+  markDirty();
+  if (typeof toast === 'function') toast('Capa vaciada');
+  return true;
+}
+
+function duplicateLayer(i) {
+  i = i | 0;
+  if (i < 0 || i >= getLayerCount()) return false;
+  var src = strokes.filter(function (s) { return (s.layer != null ? s.layer : 1) === i; });
+  var idx = addLayer((layerNames[i] || ('Capa ' + (i + 1))) + ' copia');
+  layerColors[idx] = layerColors[i];
+  layerVisible[idx] = layerVisible[i] !== false;
+  src.forEach(function (s) {
+    var g = new THREE.Group();
+    s.mesh.traverse(function (c) {
+      if (c.isMesh && c.geometry) {
+        var mat = c.material && c.material.clone ? c.material.clone() : c.material;
+        var m = new THREE.Mesh(c.geometry.clone(), mat);
+        m.renderOrder = c.renderOrder;
+        g.add(m);
+      }
+    });
+    g.matrix.copy(s.mesh.matrix);
+    g.matrixAutoUpdate = false;
+    g.matrixWorldNeedsUpdate = true;
+    scene.add(g);
+    strokes.push({
+      pts: s.pts.map(function (p) { return p.clone(); }),
+      vels: (s.vels || []).slice(),
+      color: s.color, sz: s.sz, op: s.op, flat: s.flat,
+      layer: idx, mesh: g, _depthKey: ''
+    });
+  });
+  setActiveLayer(idx);
+  applyLayerVisibility();
+  emitLayerChanged();
+  markDirty();
+  if (typeof toast === 'function') toast('Capa duplicada');
+  return true;
 }
 
 // ── Legacy engine DOM bindings (tolerant to missing elements) ──

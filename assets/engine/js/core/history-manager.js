@@ -42,6 +42,28 @@ function _undoBody() {
       markDirty();
       return;
     }
+    if (a.type === 'stroke_add_multi') {
+      a.strokes.forEach(function (s) {
+        var k = strokes.indexOf(s);
+        if (k > -1) { strokes.splice(k, 1); scene.remove(s.mesh); }
+      });
+      _redoStack.push(a);
+      clearSelection();
+      _lastPlaneKey = '';
+      markDirty();
+      return;
+    }
+    if (a.type === 'layer_clear') {
+      a.items.slice().sort(function (x, y) { return x.index - y.index; }).forEach(function (it) {
+        scene.add(it.stroke.mesh);
+        strokes.splice(it.index, 0, it.stroke);
+      });
+      _redoStack.push(a);
+      applyLayerVisibility();
+      _lastPlaneKey = '';
+      markDirty();
+      return;
+    }
     if (a.type === 'stroke_delete') {
       scene.add(a.stroke.mesh);
       strokes.splice(a.index, 0, a.stroke);
@@ -104,6 +126,24 @@ function _redoBody() {
       scene.add(a.stroke.mesh);
       strokes.push(a.stroke);
       _undoStack.push(a);
+      _lastPlaneKey = '';
+      markDirty();
+      return;
+    }
+    if (a.type === 'stroke_add_multi') {
+      a.strokes.forEach(function (s) { scene.add(s.mesh); strokes.push(s); });
+      _undoStack.push(a);
+      _lastPlaneKey = '';
+      markDirty();
+      return;
+    }
+    if (a.type === 'layer_clear') {
+      a.items.forEach(function (it) {
+        var k = strokes.indexOf(it.stroke);
+        if (k > -1) { strokes.splice(k, 1); scene.remove(it.stroke.mesh); }
+      });
+      _undoStack.push(a);
+      applyLayerVisibility();
       _lastPlaneKey = '';
       markDirty();
       return;

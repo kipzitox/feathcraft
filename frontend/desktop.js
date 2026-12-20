@@ -720,13 +720,13 @@
     openSheet(p.name, items);
   }
 
-  function promptProjectName(title, initial, confirmLabel, onConfirm) {
+  function promptProjectName(title, initial, confirmLabel, onConfirm, placeholder) {
     sheetTitle.textContent = title;
     sheetBody.innerHTML = "";
     var input = document.createElement("input");
     input.className = "sheet-input";
     input.value = initial || "";
-    input.placeholder = "Nombre del proyecto";
+    input.placeholder = placeholder || "Nombre del proyecto";
     input.maxLength = 80;
     sheetBody.appendChild(input);
     var row = document.createElement("div");
@@ -1182,6 +1182,8 @@
         syncBrushButtons();
         syncLayerUI();
         syncSettingsPop();
+        applyAssistSettings();
+        updateSgValues();
         if (data && data.external && currentId && engineReady && !isLoadingProject) {
           saveCurrent(true);
         }
@@ -2260,6 +2262,217 @@
       setTimeout(syncBrushButtons, 60);
     });
   });
+
+  // --- Brush: mirror / ruler ---
+  function syncAssistChips() {
+    var w = engWin();
+    var m = false, r = false;
+    try { m = w && typeof w.getMirror === "function" ? !!w.getMirror() : false; } catch (e) {}
+    try { r = w && typeof w.getRuler === "function" ? !!w.getRuler() : false; } catch (e) {}
+    var mc = document.getElementById("mirrorChip"); if (mc) mc.classList.toggle("active", m);
+    var rc = document.getElementById("rulerChip"); if (rc) rc.classList.toggle("active", r);
+  }
+  function applyAssistSettings() {
+    var w = engWin();
+    try {
+      if (w && typeof w.setMirror === "function") w.setMirror(getSetting("mirror", "false") === "true");
+      if (w && typeof w.setRuler === "function") w.setRuler(getSetting("ruler", "false") === "true");
+    } catch (e) {}
+    syncAssistChips();
+  }
+  var mirrorChip = document.getElementById("mirrorChip");
+  if (mirrorChip) mirrorChip.addEventListener("click", function () {
+    var w = engWin();
+    var on = true;
+    try { if (w && typeof w.getMirror === "function") on = !w.getMirror(); if (w && typeof w.setMirror === "function") w.setMirror(on); } catch (e) {}
+    setSetting("mirror", on ? "true" : "false");
+    syncAssistChips();
+  });
+  var rulerChip = document.getElementById("rulerChip");
+  if (rulerChip) rulerChip.addEventListener("click", function () {
+    var w = engWin();
+    var on = true;
+    try { if (w && typeof w.getRuler === "function") on = !w.getRuler(); if (w && typeof w.setRuler === "function") w.setRuler(on); } catch (e) {}
+    setSetting("ruler", on ? "true" : "false");
+    syncAssistChips();
+  });
+
+  // --- Brush presets (more brushes + editor) ---
+  var DEFAULT_BRUSH_PRESETS = [
+    { id: "pencil", name: "Lápiz", size: 2, opacity: 90, flat: false, smooth: true, velocity: true },
+    { id: "ink", name: "Tinta", size: 3, opacity: 100, flat: false, smooth: false, velocity: true },
+    { id: "marker", name: "Marcador", size: 8, opacity: 80, flat: true, smooth: false, velocity: false },
+    { id: "airbrush", name: "Aerógrafo", size: 12, opacity: 35, flat: false, smooth: true, velocity: false },
+    { id: "detail", name: "Detalle", size: 1, opacity: 100, flat: false, smooth: false, velocity: true },
+    { id: "ribbon", name: "Cinta", size: 6, opacity: 70, flat: true, smooth: true, velocity: true }
+  ];
+  function loadBrushPresets() {
+    var raw = getSetting("brushPresets", "");
+    if (raw) {
+      try {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) return arr;
+      } catch (e) {}
+    }
+    return DEFAULT_BRUSH_PRESETS.slice();
+  }
+  var brushPresets = loadBrushPresets();
+  var activePresetId = null;
+  function persistBrushPresets() { setSetting("brushPresets", JSON.stringify(brushPresets)); }
+
+  function renderBrushPresets() {
+    var list = document.getElementById("brushPresetList");
+    if (!list) return;
+    list.innerHTML = "";
+    brushPresets.forEach(function (preset) {
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "brush-preset" + (preset.id === activePresetId ? " active" : "");
+      var dot = document.createElement("span"); dot.className = "bp-dot";
+      var nm = document.createElement("span"); nm.className = "bp-name"; nm.textContent = preset.name;
+      var meta = document.createElement("span"); meta.className = "bp-meta"; meta.textContent = preset.size + " · " + preset.opacity + "%";
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "bp-del"; del.textContent = "×"; del.title = "Eliminar pincel";
+      del.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        brushPresets = brushPresets.filter(function (x) { return x.id !== preset.id; });
+        persistBrushPresets(); renderBrushPresets();
+      });
+      row.appendChild(dot); row.appendChild(nm); row.appendChild(meta); row.appendChild(del);
+      row.addEventListener("click", function () { applyBrushPreset(preset); });
+      list.appendChild(row);
+    });
+  }
+
+  function applyBrushPreset(preset) {
+    if (!preset) return;
+    setBrushSize(preset.size);
+    setBrushOpacity(preset.opacity);
+    var w = engWin();
+    try {
+      if (w && typeof w.flatBrush !== "undefined") w.flatBrush = !!preset.flat;
+      if (w && typeof w.smoothingOn !== "undefined") w.smoothingOn = !!preset.smooth;
+      if (w && typeof w.velocityTaper !== "undefined") w.velocityTaper = !!preset.velocity;
+      if (w && typeof w.__tkReportState === "function") w.__tkReportState();
+    } catch (e) {}
+    activePresetId = preset.id;
+    renderBrushPresets();
+    setTimeout(syncBrushButtons, 60);
+  }
+  renderBrushPresets();
+
+  var saveBrushPresetBtn = document.getElementById("saveBrushPresetBtn");
+  if (saveBrushPresetBtn) saveBrushPresetBtn.addEventListener("click", function () {
+    var w = engWin();
+    var size = +((document.getElementById("brushSizeLbl") || {}).textContent || 1) || 1;
+    var op = +((document.getElementById("brushOpacityLbl") || {}).textContent || 95) || 95;
+    var flat = false, smooth = false, velocity = false;
+    try { flat = !!(w && w.flatBrush); smooth = !!(w && w.smoothingOn); velocity = !!(w && w.velocityTaper); } catch (e) {}
+    promptProjectName("Nombre del pincel", "Pincel " + (brushPresets.length + 1), "Guardar", function (name) {
+      brushPresets.push({ id: "b_" + Date.now().toString(36), name: name, size: size, opacity: op, flat: flat, smooth: smooth, velocity: velocity });
+      persistBrushPresets();
+      renderBrushPresets();
+      toast("Pincel guardado");
+    }, "Nombre del pincel");
+  });
+
+  // --- Layers: Procreate-style actions ---
+  function activeLayerIdx() {
+    var w = engWin();
+    try { if (w && typeof w.activeLayer !== "undefined") return w.activeLayer | 0; } catch (e) {}
+    return 0;
+  }
+  function layerCall(fn) {
+    var w = engWin();
+    var args = Array.prototype.slice.call(arguments, 1);
+    try { if (w && typeof w[fn] === "function") return w[fn].apply(w, args); } catch (e) { console.error(fn, e); }
+    return null;
+  }
+  function afterLayerAction() {
+    syncLayerUI();
+    var w = engWin();
+    try { if (w && typeof w.__tkReportState === "function") w.__tkReportState(); } catch (e) {}
+  }
+  var renameLayerBtn = document.getElementById("renameLayerBtn");
+  if (renameLayerBtn) renameLayerBtn.addEventListener("click", function () {
+    var w = engWin();
+    var i = activeLayerIdx();
+    var cur = "";
+    try { cur = (w && w.layerNames && w.layerNames[i]) || ""; } catch (e) {}
+    promptProjectName("Renombrar capa", cur, "Guardar", function (name) {
+      layerCall("renameLayer", i, name);
+      afterLayerAction();
+    }, "Nombre de la capa");
+  });
+  [["dupLayerBtn", "duplicateLayer"], ["upLayerBtn", "moveLayer"], ["downLayerBtn", "moveLayer"], ["clearLayerBtn", "clearLayer"], ["mergeLayerBtn", "mergeLayerDown"]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (!el) return;
+    el.addEventListener("click", function () {
+      var i = activeLayerIdx();
+      if (pair[1] === "moveLayer") layerCall("moveLayer", i, pair[0] === "upLayerBtn" ? -1 : 1);
+      else layerCall(pair[1], i);
+      afterLayerAction();
+    });
+  });
+
+  // --- 3D control: move / rotate the drawing base ---
+  var sgMode = "move";
+  var sgModeBtn = document.getElementById("sgModeBtn");
+  var sgStage = document.getElementById("sgStage");
+  var sgValues = document.getElementById("sgValues");
+  function sgFmt(v) { return (Math.round((+v || 0) * 100) / 100).toFixed(2); }
+  function updateSgValues() {
+    if (!sgValues) return;
+    var w = engWin();
+    var t = null;
+    try { if (w && typeof w.getSurfTransform === "function") t = w.getSurfTransform(); } catch (e) {}
+    if (!t) { sgValues.textContent = "0 · 0 · 0"; return; }
+    sgValues.textContent = sgMode === "move"
+      ? sgFmt(t.x) + " · " + sgFmt(t.y) + " · " + sgFmt(t.z)
+      : sgFmt(t.rx) + " · " + sgFmt(t.ry) + " · " + sgFmt(t.rz);
+  }
+  if (sgModeBtn) sgModeBtn.addEventListener("click", function () {
+    sgMode = sgMode === "move" ? "rotate" : "move";
+    sgModeBtn.textContent = sgMode === "move" ? "Mover" : "Rotar";
+    updateSgValues();
+  });
+  var sgResetBtn = document.getElementById("sgResetBtn");
+  if (sgResetBtn) sgResetBtn.addEventListener("click", function () {
+    var w = engWin();
+    try { if (w && typeof w.resetSurfTransform === "function") w.resetSurfTransform(); } catch (e) {}
+    updateSgValues();
+  });
+  if (sgStage) {
+    var sgDrag = null;
+    sgStage.querySelectorAll(".sg-axis").forEach(function (axisEl) {
+      axisEl.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        sgDrag = { axis: axisEl.dataset.axis, x: e.clientX, y: e.clientY };
+        try { axisEl.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      axisEl.addEventListener("pointermove", function (e) {
+        if (!sgDrag || sgDrag.axis !== axisEl.dataset.axis) return;
+        var dx = e.clientX - sgDrag.x, dy = e.clientY - sgDrag.y;
+        if (!dx && !dy) return;
+        sgDrag.x = e.clientX; sgDrag.y = e.clientY;
+        var delta = (dx - dy) * 0.02;
+        var w = engWin();
+        try {
+          if (w) {
+            if (sgMode === "move" && typeof w.nudgeSurf === "function") {
+              w.nudgeSurf(sgDrag.axis === "x" ? delta : 0, sgDrag.axis === "y" ? delta : 0, sgDrag.axis === "z" ? delta : 0);
+            } else if (sgMode === "rotate" && typeof w.rotateSurf === "function") {
+              w.rotateSurf(sgDrag.axis === "x" ? delta : 0, sgDrag.axis === "y" ? delta : 0, sgDrag.axis === "z" ? delta : 0);
+            }
+          }
+        } catch (err) {}
+        updateSgValues();
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+        axisEl.addEventListener(ev, function () { sgDrag = null; });
+      });
+    });
+  }
 
   // --- View: camera presets ---
   var viewAllBtn = document.getElementById("viewAllBtn");

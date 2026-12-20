@@ -13,6 +13,43 @@ const strokes=[];
 
 function addStroke(s){scene.add(s.mesh);strokes.push(s);if(window.SketchbookEventBus)window.SketchbookEventBus.emit('strokeAdded',{index:strokes.length-1,count:strokes.length});redoStack.length=0;_redoStack.length=0;markDirty();}
 
+// ── Symmetry (mirror) + ruler ────────────────────────────────────
+var mirrorOn=false,rulerOn=false;
+
+function _surfAxes(){
+  var q=(typeof surfGroup!=='undefined'&&surfGroup)?surfGroup.quaternion:new THREE.Quaternion();
+  return {
+    x:new THREE.Vector3(1,0,0).applyQuaternion(q),
+    y:new THREE.Vector3(0,1,0).applyQuaternion(q),
+    z:new THREE.Vector3(0,0,1).applyQuaternion(q)
+  };
+}
+
+// Reflect points across the drawing surface's local X axis (left/right mirror).
+function _mirrorPts(pts){
+  var axis=_surfAxes().x;
+  var c=(typeof surfPos!=='undefined')?surfPos:new THREE.Vector3();
+  return pts.map(function(p){
+    var v=p.clone().sub(c);
+    v.addScaledVector(axis,-2*v.dot(axis));
+    return v.add(c);
+  });
+}
+
+// Ruler: force the stroke to a straight line from start to end.
+function _straightPts(pts){
+  if(!pts||pts.length<2)return pts;
+  var a=pts[0],b=pts[pts.length-1];
+  var n=Math.max(2,Math.min(pts.length,64)),out=[];
+  for(var i=0;i<n;i++)out.push(a.clone().lerp(b,i/(n-1)));
+  return out;
+}
+
+function setMirror(on){mirrorOn=!!on;markDirty();return mirrorOn;}
+function setRuler(on){rulerOn=!!on;markDirty();return rulerOn;}
+function getMirror(){return mirrorOn;}
+function getRuler(){return rulerOn;}
+
 // ── Preview stroke — mesh preview that matches brush size/opacity ───
 var prevGroup = new THREE.Group();
 prevGroup.renderOrder = 4;
@@ -29,6 +66,17 @@ function _clearPrev() {
   _prevLastTs = 0; _prevLastN = 0;
 }
 
+function _addPreviewStroke(list) {
+  if (!list || list.length < 2) return;
+  var vels = computeVels(list);
+  var tube = buildTube(list, vels, curColor, brushSz, brushOp, flatBrush);
+  if (tube) prevGroup.add(tube);
+  if (!flatBrush) {
+    prevGroup.add(buildCap(list[0], curColor, brushSz, brushOp));
+    prevGroup.add(buildCap(list[list.length - 1], curColor, brushSz, brushOp));
+  }
+}
+
 function updPrev(pts) {
   var n = pts.length;
   if (n < 2) { _clearPrev(); markDirty(); return; }
@@ -36,13 +84,9 @@ function updPrev(pts) {
   if (_prevLastTs && (now - _prevLastTs) < 32 && (n - _prevLastN) < 3) return;
   _prevLastTs = now; _prevLastN = n;
   _clearPrev();
-  var vels = computeVels(pts);
-  var tube = buildTube(pts, vels, curColor, brushSz, brushOp, flatBrush);
-  if (tube) prevGroup.add(tube);
-  if (!flatBrush) {
-    prevGroup.add(buildCap(pts[0], curColor, brushSz, brushOp));
-    prevGroup.add(buildCap(pts[n - 1], curColor, brushSz, brushOp));
-  }
+  if (rulerOn) pts = _straightPts(pts);
+  _addPreviewStroke(pts);
+  if (mirrorOn) _addPreviewStroke(_mirrorPts(pts));
   prevGroup.visible = true;
   markDirty();
 }
@@ -70,21 +114,28 @@ function finStroke(){
       else{break;}
     }
   }
-  const vels=computeVels(pts);
-  const g=new THREE.Group();
-  const tube=buildTube(pts,vels,curColor,brushSz,brushOp,flatBrush);if(tube)g.add(tube);
-  // Always add caps for non-flat strokes (start cap = rounded nib, end cap = rounded tail)
-  if(!flatBrush){
-    g.add(buildCap(pts[0],curColor,brushSz,brushOp));
-    g.add(buildCap(pts[pts.length-1],curColor,brushSz,brushOp));
+  if(rulerOn)pts=_straightPts(pts);
+  var made=[];
+  function _makeOne(list){
+    const vels=computeVels(list);
+    const g=new THREE.Group();
+    const tube=buildTube(list,vels,curColor,brushSz,brushOp,flatBrush);if(tube)g.add(tube);
+    // Always add caps for non-flat strokes (start cap = rounded nib, end cap = rounded tail)
+    if(!flatBrush){
+      g.add(buildCap(list[0],curColor,brushSz,brushOp));
+      g.add(buildCap(list[list.length-1],curColor,brushSz,brushOp));
+    }
+    const s={pts:list,vels,color:curColor,sz:brushSz,op:brushOp,flat:flatBrush,layer:activeLayer,mesh:g,_depthKey:''};
+    g.matrixAutoUpdate=false;g.updateMatrix();
+    scene.add(g);strokes.push(s);made.push(s);
+    return s;
   }
-  const s={pts,vels,color:curColor,sz:brushSz,op:brushOp,flat:flatBrush,layer:activeLayer,mesh:g,_depthKey:''};
-  g.matrixAutoUpdate=false;g.updateMatrix();
-  scene.add(g);strokes.push(s);
+  _makeOne(pts);
+  if(mirrorOn)_makeOne(_mirrorPts(pts));
   if (window.SketchbookEventBus) window.SketchbookEventBus.emit('strokeAdded', { index: strokes.length - 1, count: strokes.length });
   // New stroke needs depth color assigned — mark it dirty so updateDepth picks it up next frame
-  s._depthKey='';
-  pushUndo({type:'stroke_add',stroke:s});
+  if(made.length===1)pushUndo({type:'stroke_add',stroke:made[0]});
+  else pushUndo({type:'stroke_add_multi',strokes:made});
   markDirty();
 }
 

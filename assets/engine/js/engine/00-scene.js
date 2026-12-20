@@ -225,4 +225,24 @@ function syncSurf(){
   if(window._syncLocalGizmo)window._syncLocalGizmo();
 }
 function setSurfHover(on){if(!surfFillMat||!surfWireMat||on===isHovering)return;isHovering=on;surfFillMat.opacity=on?.38:.16;surfWireMat.opacity=on?.5:.28;}
+
+// ── Direct surface transform (3D control in the shell) ──────────
+function nudgeSurf(dx,dy,dz){
+  surfPos.x+=dx||0;surfPos.y+=dy||0;surfPos.z+=dz||0;
+  syncSurf();
+  return {x:surfPos.x,y:surfPos.y,z:surfPos.z};
+}
+function rotateSurf(rx,ry,rz){
+  surfEuler.x+=rx||0;surfEuler.y+=ry||0;surfEuler.z+=rz||0;
+  syncSurf();
+  return {x:surfEuler.x,y:surfEuler.y,z:surfEuler.z};
+}
+function getSurfTransform(){
+  return {x:surfPos.x,y:surfPos.y,z:surfPos.z,rx:surfEuler.x,ry:surfEuler.y,rz:surfEuler.z,scale:surfScale};
+}
+function resetSurfTransform(){
+  surfPos.set(0,0,0);surfEuler.set(0,0,0);surfScale=2.0;surfScaleAxes.set(1,1,1);
+  syncSurf();
+  return getSurfTransform();
+}
 buildSurf();

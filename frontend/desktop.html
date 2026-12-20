@@ -575,8 +575,14 @@
               <button class="pc-mini-add" id="addLayerBtn" title="Nueva capa">+</button>
             </div>
             <div class="layer-list" id="layerList"></div>
-            <div class="layer-actions">
-              <button class="chip danger-chip" id="delLayerBtn" title="Eliminar capa activa">Eliminar capa</button>
+            <div class="layer-actions layer-actions-grid">
+              <button class="chip" id="renameLayerBtn" title="Renombrar capa activa">Renombrar</button>
+              <button class="chip" id="dupLayerBtn" title="Duplicar capa activa">Duplicar</button>
+              <button class="chip" id="upLayerBtn" title="Subir capa">Subir</button>
+              <button class="chip" id="downLayerBtn" title="Bajar capa">Bajar</button>
+              <button class="chip" id="clearLayerBtn" title="Vaciar capa activa">Limpiar</button>
+              <button class="chip" id="mergeLayerBtn" title="Fusionar con la capa inferior">Fusionar</button>
+              <button class="chip danger-chip layer-del" id="delLayerBtn" title="Eliminar capa activa">Eliminar</button>
             </div>
           </div>
         </div>
@@ -632,6 +638,20 @@
                 <button class="chip" id="velChip" title="Taper por velocidad (W)">Velocidad</button>
               </div>
             </div>
+            <div class="pop-section">
+              <div class="pop-label">Asistencia</div>
+              <div class="chip-row">
+                <button class="chip" id="mirrorChip" title="Simetría horizontal (espejo)">Espejo</button>
+                <button class="chip" id="rulerChip" title="Trazo recto (regla)">Regla</button>
+              </div>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Pinceles</div>
+              <div class="brush-preset-list" id="brushPresetList"></div>
+              <div class="chip-row">
+                <button class="chip" id="saveBrushPresetBtn" title="Guardar el pincel actual">+ Guardar pincel</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -679,6 +699,22 @@
           </button>
         </div>
       </aside>
+
+      <!-- 3D control: move/rotate the drawing base -->
+      <div class="surf-gizmo" id="surfGizmo" aria-label="Control 3D de la base de dibujo">
+        <div class="sg-head">
+          <span class="sg-title">Base 3D</span>
+          <button class="sg-mode" id="sgModeBtn" title="Alternar mover / rotar">Mover</button>
+        </div>
+        <div class="sg-stage" id="sgStage">
+          <div class="sg-core"></div>
+          <div class="sg-axis sg-x" data-axis="x"><span>X</span></div>
+          <div class="sg-axis sg-y" data-axis="y"><span>Y</span></div>
+          <div class="sg-axis sg-z" data-axis="z"><span>Z</span></div>
+        </div>
+        <div class="sg-values" id="sgValues">0 · 0 · 0</div>
+        <button class="sg-reset" id="sgResetBtn" title="Restablecer la base">Reset</button>
+      </div>
     </div>
   </div>
 
