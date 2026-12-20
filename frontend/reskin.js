@@ -70,6 +70,7 @@
         flat: typeof flatBrush !== 'undefined' ? !!flatBrush : on('#sflat'),
         smooth: typeof smoothingOn !== 'undefined' ? !!smoothingOn : on('#ssmooth'),
         velocity: typeof velocityTaper !== 'undefined' ? !!velocityTaper : on('#svel'),
+        texture: typeof getBrushTexture === 'function' ? getBrushTexture() : null,
         eraserSize: typeof getEraserRadius === 'function' ? getEraserRadius() : null,
         eraserMode: typeof getEraserMode === 'function' ? getEraserMode() : null,
         eraserActiveLayerOnly: typeof getEraserActiveLayerOnly === 'function' ? getEraserActiveLayerOnly() : null,

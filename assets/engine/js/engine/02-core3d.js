@@ -115,14 +115,56 @@ function resetDepthColors(){}
 
 // ── Material cache ────────────────────────────────────────────────
 const _matCache=new Map();
+const _brushTexCache={};
+// Procedural brush textures (no image assets needed).
+function _getBrushTex(kind){
+  if(_brushTexCache[kind])return _brushTexCache[kind];
+  var sz=64;
+  var cv=document.createElement('canvas');cv.width=sz;cv.height=sz;
+  var ctx=cv.getContext('2d');
+  var x,y,i,img;
+  if(kind==='grain'){
+    img=ctx.createImageData(sz,sz);
+    for(i=0;i<sz*sz;i++){
+      img.data[i*4]=255;img.data[i*4+1]=255;img.data[i*4+2]=255;
+      img.data[i*4+3]=70+Math.random()*185;
+    }
+    ctx.putImageData(img,0,0);
+  }else if(kind==='dotted'){
+    ctx.clearRect(0,0,sz,sz);ctx.fillStyle='#fff';
+    for(x=0;x<sz;x+=8)ctx.fillRect(x,0,4,sz);
+  }else if(kind==='soft'){
+    img=ctx.createImageData(sz,sz);
+    for(i=0;i<sz*sz;i++){
+      img.data[i*4]=255;img.data[i*4+1]=255;img.data[i*4+2]=255;
+      img.data[i*4+3]=Math.random()<0.55?20+Math.random()*110:0;
+    }
+    ctx.putImageData(img,0,0);
+  }else{
+    return null;
+  }
+  var tex=new THREE.CanvasTexture(cv);
+  tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;
+  if(kind==='grain')tex.repeat.set(10,3);
+  else if(kind==='dotted')tex.repeat.set(22,1);
+  else if(kind==='soft')tex.repeat.set(18,5);
+  _brushTexCache[kind]=tex;
+  return tex;
+}
+
 function getStrokeMat(color,op,flat){
-  const key=color+'|'+op.toFixed(3)+'|'+(flat?'1':'0');
+  var texKind=(typeof brushTexture!=='undefined'&&brushTexture&&brushTexture!=='solid')?brushTexture:'solid';
+  const key=color+'|'+op.toFixed(3)+'|'+(flat?'1':'0')+'|'+texKind;
   if(_matCache.has(key))return _matCache.get(key);
   const col=new THREE.Color(color);
   const mat=new THREE.MeshBasicMaterial({
     color:col,transparent:op<1,opacity:op,
     side:THREE.DoubleSide
   });
+  if(texKind!=='solid'){
+    var tex=_getBrushTex(texKind);
+    if(tex){mat.map=tex;mat.transparent=true;mat.alphaTest=0.02;}
+  }
   _matCache.set(key,mat);
   return mat;
 }

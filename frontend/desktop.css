@@ -1144,3 +1144,20 @@ html, body {
 
 /* Shared left bar: opacity is disabled while the eraser is active */
 .procreate-control.is-disabled { opacity: .35; pointer-events: none; }
+
+/* ---------- Color wheel ---------- */
+.color-wheel {
+  display: block; width: 100%; max-width: 220px; margin: 8px auto 4px;
+  border-radius: 50%; touch-action: none; cursor: crosshair;
+}
+.color-hex-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.color-preview {
+  width: 28px; height: 28px; border-radius: 8px; flex: none;
+  border: 1px solid var(--border); background: #000;
+}
+.color-hex-input {
+  flex: 1; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--on-surface); padding: 0 10px;
+  font-family: inherit; font-size: 13px; letter-spacing: .04em;
+}
+.recent-swatch { width: 22px; height: 22px; }

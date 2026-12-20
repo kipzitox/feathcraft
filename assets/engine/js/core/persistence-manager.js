@@ -10,6 +10,7 @@ function _serializeStroke(s) {
   return {
     pts: s.pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }),
     color: s.color, sz: s.sz, op: s.op, flat: s.flat,
+    tex: s.tex || 'solid',
     layer: s.layer != null ? s.layer : 1,
     mx: s.mesh.matrix.elements.slice()
   };
@@ -86,17 +87,20 @@ function loadData(data) {
   clearAll();
   if (data.surf) _applySurfFromData(data.surf);
   if (data.strokes && data.strokes.length) {
+    var prevTex = (typeof brushTexture !== 'undefined') ? brushTexture : 'solid';
     data.strokes.forEach(function (s) {
       if (!s || !Array.isArray(s.pts) || !s.pts.length) return;
       var pts = s.pts.map(function (p) { return new THREE.Vector3(p.x, p.y, p.z); });
       var vels = computeVels(pts), g = new THREE.Group();
+      if (typeof brushTexture !== 'undefined') brushTexture = s.tex || 'solid';
       var tube = buildTube(pts, vels, s.color, s.sz, s.op, s.flat || false);
       if (tube) g.add(tube);
       if (!(s.flat || false)) { g.add(buildCap(pts[0], s.color, s.sz, s.op)); g.add(buildCap(pts[pts.length - 1], s.color, s.sz, s.op)); }
       if (s.mx) { g.matrix.fromArray(s.mx); g.matrix.decompose(g.position, g.quaternion, g.scale); g.matrixAutoUpdate = false; }
       scene.add(g);
-      strokes.push({ pts: pts, vels: vels, color: s.color, sz: s.sz, op: s.op, flat: s.flat || false, layer: s.layer != null ? s.layer : 1, mesh: g, _depthKey: '' });
+      strokes.push({ pts: pts, vels: vels, color: s.color, sz: s.sz, op: s.op, flat: s.flat || false, tex: s.tex || 'solid', layer: s.layer != null ? s.layer : 1, mesh: g, _depthKey: '' });
     });
+    if (typeof brushTexture !== 'undefined') brushTexture = prevTex;
   }
   applyLayerVisibility();
   showMergeLayerRow(typeof getLayerCount === 'function' ? getLayerCount() > 1 && strokes.some(function (s) { return s.layer === getLayerCount() - 1; }) : strokes.some(function (s) { return s.layer === 3; }));

@@ -311,7 +311,7 @@ function duplicateLayer(i) {
     strokes.push({
       pts: s.pts.map(function (p) { return p.clone(); }),
       vels: (s.vels || []).slice(),
-      color: s.color, sz: s.sz, op: s.op, flat: s.flat,
+      color: s.color, sz: s.sz, op: s.op, flat: s.flat, tex: s.tex || 'solid',
       layer: idx, mesh: g, _depthKey: ''
     });
   });

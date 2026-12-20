@@ -1385,6 +1385,7 @@
       setChipState("velChip", !!st.velocity);
       var vSw = document.getElementById("setVelSwitch"); if (vSw) vSw.checked = !!st.velocity;
     }
+    if (st.texture) syncTextureChips(st.texture);
     if (st.plane) markActive("#planeChips .chip", "data-plane", st.plane);
     if (st.surf) markActive("#surfChips .chip", "data-surf", st.surf);
     if (st.activeLayer !== undefined && st.activeLayer !== null || st.layerVisible) {
@@ -1475,6 +1476,12 @@
       });
       var inp = document.getElementById("brushColorInput");
       if (inp && document.activeElement !== inp) inp.value = color;
+      // Follow colors set from the engine UI / presets, without re-rendering
+      // the wheel when nothing actually changed.
+      if (color && typeof wheelH !== "undefined" && typeof setWheelFromHex === "function") {
+        var cur = hsvToHex(wheelH, wheelS, wheelV);
+        if (String(cur).toLowerCase() !== String(color).toLowerCase()) setWheelFromHex(color);
+      }
     } catch (e) {}
   }
 
@@ -2195,41 +2202,208 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePopovers(null); });
 
   // --- Brush: color ---
-  document.querySelectorAll("#colorPop .swatch[data-c]").forEach(function (s) {
-    s.addEventListener("click", function () {
-      var c = s.dataset.c;
-      var d = engDoc();
-      try {
-        var sw = d && d.querySelector('#colors .cw[data-c="' + c + '"]');
-        if (sw) { sw.click(); }
-        else {
-          var sdk = engWin() && engWin().SketchbookSDK;
-          if (sdk && typeof sdk.setColor === "function") sdk.setColor(c);
-        }
-      } catch (e) {}
-      syncColorPicker(c);
-      var dot = document.getElementById("brushColorDot");
-      if (dot) dot.style.background = c;
-    });
-  });
-  var brushColorInput = document.getElementById("brushColorInput");
-  if (brushColorInput) {
-    brushColorInput.addEventListener("input", function () {
-      var c = brushColorInput.value;
-      var d = engDoc();
-      try {
+  function setEngineColor(c) {
+    if (!c) return;
+    var d = engDoc();
+    try {
+      var sw = d && d.querySelector('#colors .cw[data-c="' + c + '"]');
+      if (sw) { sw.click(); }
+      else {
         var inp = d && d.getElementById("cpick");
         if (inp) { inp.value = c; inp.dispatchEvent(new Event("input", { bubbles: true })); }
         else {
           var sdk = engWin() && engWin().SketchbookSDK;
           if (sdk && typeof sdk.setColor === "function") sdk.setColor(c);
         }
-      } catch (e) {}
-      var dot = document.getElementById("brushColorDot");
-      if (dot) dot.style.background = c;
-      syncColorPicker(null);
+      }
+    } catch (e) {}
+    var dot = document.getElementById("brushColorDot");
+    if (dot) dot.style.background = c;
+    syncColorPicker(c);
+    var prev = document.getElementById("colorPreview");
+    if (prev) prev.style.background = c;
+  }
+
+  document.querySelectorAll("#colorPop .swatch[data-c]").forEach(function (s) {
+    s.addEventListener("click", function () {
+      setEngineColor(s.dataset.c);
+      setWheelFromHex(s.dataset.c);
+      pushRecentColor(s.dataset.c);
+    });
+  });
+  var brushColorInput = document.getElementById("brushColorInput");
+  if (brushColorInput) {
+    brushColorInput.addEventListener("input", function () {
+      setEngineColor(brushColorInput.value);
+      setWheelFromHex(brushColorInput.value);
+    });
+    brushColorInput.addEventListener("change", function () { pushRecentColor(brushColorInput.value); });
+  }
+
+  // --- Color wheel (HSV ring) ---
+  var wheelH = 0, wheelS = 0, wheelV = 1;
+  var wheelBase = document.createElement("canvas");
+  wheelBase.width = 200; wheelBase.height = 200;
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    var c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+    var r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+  }
+  function rgbToHex(r, g, b) {
+    return "#" + [r, g, b].map(function (n) {
+      var h = Math.max(0, Math.min(255, n | 0)).toString(16);
+      return h.length === 1 ? "0" + h : h;
+    }).join("");
+  }
+  function hsvToHex(h, s, v) { var c = hsvToRgb(h, s, v); return rgbToHex(c.r, c.g, c.b); }
+  function hexToHsv(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+    if (!m) return null;
+    var n = parseInt(m[1], 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+    if (d) {
+      if (mx === r) h = 60 * (((g - b) / d) % 6);
+      else if (mx === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    if (h < 0) h += 360;
+    return { h: h, s: mx ? d / mx : 0, v: mx };
+  }
+  function renderWheelBase() {
+    var ctx = wheelBase.getContext("2d");
+    var sz = wheelBase.width, cx = sz / 2, cy = sz / 2, rad = sz / 2 - 1;
+    var img = ctx.createImageData(sz, sz);
+    for (var y = 0; y < sz; y++) {
+      for (var x = 0; x < sz; x++) {
+        var dx = x - cx, dy = y - cy, d = Math.sqrt(dx * dx + dy * dy);
+        var i = (y * sz + x) * 4;
+        if (d > rad) { img.data[i + 3] = 0; continue; }
+        // The ring is always drawn at full brightness; the value slider
+        // controls the brightness of the picked color separately.
+        var c = hsvToRgb(Math.atan2(dy, dx) * 180 / Math.PI, d / rad, 1);
+        img.data[i] = c.r; img.data[i + 1] = c.g; img.data[i + 2] = c.b; img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function paintWheel() {
+    var cv = document.getElementById("colorWheel");
+    if (!cv) return;
+    var ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(wheelBase, 0, 0);
+    var cx = cv.width / 2, cy = cv.height / 2, rad = cv.width / 2 - 1;
+    var mx = cx + Math.cos(wheelH * Math.PI / 180) * wheelS * rad;
+    var my = cy + Math.sin(wheelH * Math.PI / 180) * wheelS * rad;
+    ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx, my, 7.5, 0, Math.PI * 2); ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  function applyWheelColor(commit) {
+    var hex = hsvToHex(wheelH, wheelS, wheelV);
+    setEngineColor(hex);
+    var hexInput = document.getElementById("colorHexInput");
+    if (hexInput) hexInput.value = hex;
+    if (commit) pushRecentColor(hex);
+  }
+  function setWheelFromHex(hex) {
+    var hsv = hexToHsv(hex);
+    if (!hsv) return;
+    wheelH = hsv.h; wheelS = hsv.s; wheelV = hsv.v;
+    var vr = document.getElementById("colorValueRange"); if (vr) vr.value = Math.round(wheelV * 100);
+    var vl = document.getElementById("colorValueLbl"); if (vl) vl.textContent = Math.round(wheelV * 100);
+    paintWheel();
+  }
+  var colorWheel = document.getElementById("colorWheel");
+  if (colorWheel) {
+    var wheelDragging = false;
+    function wheelPoint(e) {
+      var rect = colorWheel.getBoundingClientRect();
+      var x = (e.clientX - rect.left) * colorWheel.width / rect.width;
+      var y = (e.clientY - rect.top) * colorWheel.height / rect.height;
+      var cx = colorWheel.width / 2, cy = colorWheel.height / 2;
+      var dx = x - cx, dy = y - cy, d = Math.sqrt(dx * dx + dy * dy), rad = colorWheel.width / 2 - 1;
+      wheelH = Math.atan2(dy, dx) * 180 / Math.PI;
+      wheelS = Math.min(1, d / rad);
+      // Picking on the wheel while brightness is 0 would keep the brush
+      // invisible; bring it back to a usable value.
+      if (wheelV < 0.08) {
+        wheelV = 1;
+        var vr = document.getElementById("colorValueRange"); if (vr) vr.value = 100;
+        var vl = document.getElementById("colorValueLbl"); if (vl) vl.textContent = 100;
+      }
+      paintWheel();
+      applyWheelColor(false);
+    }
+    colorWheel.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      wheelDragging = true;
+      try { colorWheel.setPointerCapture(e.pointerId); } catch (err) {}
+      wheelPoint(e);
+    });
+    colorWheel.addEventListener("pointermove", function (e) { if (wheelDragging) wheelPoint(e); });
+    ["pointerup", "pointercancel"].forEach(function (ev) {
+      colorWheel.addEventListener(ev, function () {
+        if (!wheelDragging) return;
+        wheelDragging = false;
+        applyWheelColor(true);
+      });
     });
   }
+  var colorValueRange = document.getElementById("colorValueRange");
+  if (colorValueRange) {
+    colorValueRange.addEventListener("input", function () {
+      wheelV = Math.max(0, Math.min(1, (+colorValueRange.value || 0) / 100));
+      var vl = document.getElementById("colorValueLbl"); if (vl) vl.textContent = Math.round(wheelV * 100);
+      paintWheel(); applyWheelColor(false);
+    });
+    colorValueRange.addEventListener("change", function () { pushRecentColor(hsvToHex(wheelH, wheelS, wheelV)); });
+  }
+  var colorHexInput = document.getElementById("colorHexInput");
+  if (colorHexInput) {
+    var commitHex = function () {
+      var hsv = hexToHsv(colorHexInput.value);
+      if (!hsv) { colorHexInput.value = hsvToHex(wheelH, wheelS, wheelV); return; }
+      setWheelFromHex(colorHexInput.value);
+      setEngineColor(hsvToHex(hsv.h, hsv.s, hsv.v));
+      pushRecentColor(colorHexInput.value);
+    };
+    colorHexInput.addEventListener("change", commitHex);
+    colorHexInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); commitHex(); } });
+  }
+
+  // --- Recent colors ---
+  var recentColors = [];
+  try { var _rc = JSON.parse(getSetting("recentColors", "[]")); if (Array.isArray(_rc)) recentColors = _rc; } catch (e) {}
+  function renderRecentColors() {
+    var host = document.getElementById("recentColors");
+    if (!host) return;
+    host.innerHTML = "";
+    recentColors.forEach(function (c) {
+      var b = document.createElement("button");
+      b.className = "swatch recent-swatch";
+      b.style.background = c;
+      b.title = c;
+      b.addEventListener("click", function () { setEngineColor(c); setWheelFromHex(c); });
+      host.appendChild(b);
+    });
+  }
+  function pushRecentColor(c) {
+    c = String(c || "").toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(c)) return;
+    recentColors = [c].concat(recentColors.filter(function (x) { return x !== c; })).slice(0, 8);
+    setSetting("recentColors", JSON.stringify(recentColors));
+    renderRecentColors();
+  }
+  renderRecentColors();
+  renderWheelBase();
+  paintWheel();
 
   // --- Brush: size / opacity (drive the engine's own globals so its
   // floating panel previews stay in sync too) ---
@@ -2344,22 +2518,41 @@
 
   // --- Brush presets (more brushes + editor) ---
   var DEFAULT_BRUSH_PRESETS = [
-    { id: "pencil", name: "Lápiz", size: 2, opacity: 90, flat: false, smooth: true, velocity: true },
-    { id: "ink", name: "Tinta", size: 3, opacity: 100, flat: false, smooth: false, velocity: true },
-    { id: "marker", name: "Marcador", size: 8, opacity: 80, flat: true, smooth: false, velocity: false },
-    { id: "airbrush", name: "Aerógrafo", size: 12, opacity: 35, flat: false, smooth: true, velocity: false },
-    { id: "detail", name: "Detalle", size: 1, opacity: 100, flat: false, smooth: false, velocity: true },
-    { id: "ribbon", name: "Cinta", size: 6, opacity: 70, flat: true, smooth: true, velocity: true }
+    { id: "pencil", name: "Lápiz", size: 2, opacity: 90, flat: false, smooth: true, velocity: true, texture: "grain" },
+    { id: "charcoal", name: "Carboncillo", size: 5, opacity: 70, flat: false, smooth: false, velocity: true, texture: "grain" },
+    { id: "ink", name: "Tinta", size: 3, opacity: 100, flat: false, smooth: false, velocity: true, texture: "solid" },
+    { id: "marker", name: "Marcador", size: 8, opacity: 80, flat: true, smooth: false, velocity: false, texture: "solid" },
+    { id: "airbrush", name: "Aerógrafo", size: 12, opacity: 35, flat: false, smooth: true, velocity: false, texture: "soft" },
+    { id: "detail", name: "Detalle", size: 1, opacity: 100, flat: false, smooth: false, velocity: true, texture: "solid" },
+    { id: "ribbon", name: "Cinta", size: 6, opacity: 70, flat: true, smooth: true, velocity: true, texture: "solid" },
+    { id: "dotted", name: "Punteado", size: 4, opacity: 85, flat: false, smooth: true, velocity: false, texture: "dotted" },
+    { id: "chalk", name: "Tiza", size: 4, opacity: 60, flat: true, smooth: false, velocity: true, texture: "grain" },
+    { id: "mist", name: "Neblina", size: 14, opacity: 25, flat: false, smooth: true, velocity: false, texture: "soft" }
   ];
   function loadBrushPresets() {
     var raw = getSetting("brushPresets", "");
+    var saved = null;
     if (raw) {
       try {
         var arr = JSON.parse(raw);
-        if (Array.isArray(arr) && arr.length) return arr;
+        if (Array.isArray(arr) && arr.length) saved = arr;
       } catch (e) {}
     }
-    return DEFAULT_BRUSH_PRESETS.slice();
+    if (!saved) return DEFAULT_BRUSH_PRESETS.map(function (p) { return Object.assign({}, p); });
+    // Migration: older saves had no texture and fewer brushes.
+    var byId = {};
+    DEFAULT_BRUSH_PRESETS.forEach(function (p) { byId[p.id] = p; });
+    saved.forEach(function (p) {
+      if (!p.texture) p.texture = (byId[p.id] && byId[p.id].texture) || "solid";
+    });
+    if (+getSetting("brushPresetsVersion", "1") < 2) {
+      var have = {};
+      saved.forEach(function (p) { have[p.id] = true; });
+      DEFAULT_BRUSH_PRESETS.forEach(function (p) { if (!have[p.id]) saved.push(Object.assign({}, p)); });
+      setSetting("brushPresetsVersion", "2");
+      setSetting("brushPresets", JSON.stringify(saved));
+    }
+    return saved;
   }
   var brushPresets = loadBrushPresets();
   var activePresetId = null;
@@ -2389,6 +2582,12 @@
     });
   }
 
+  function syncTextureChips(tex) {
+    document.querySelectorAll("#brushTextureChips .chip").forEach(function (c) {
+      c.classList.toggle("active", c.dataset.tex === (tex || "solid"));
+    });
+  }
+
   function applyBrushPreset(preset) {
     if (!preset) return;
     setBrushSize(preset.size);
@@ -2398,23 +2597,36 @@
       if (w && typeof w.flatBrush !== "undefined") w.flatBrush = !!preset.flat;
       if (w && typeof w.smoothingOn !== "undefined") w.smoothingOn = !!preset.smooth;
       if (w && typeof w.velocityTaper !== "undefined") w.velocityTaper = !!preset.velocity;
+      if (w && typeof w.setBrushTexture === "function") w.setBrushTexture(preset.texture || "solid");
       if (w && typeof w.__tkReportState === "function") w.__tkReportState();
     } catch (e) {}
+    syncTextureChips(preset.texture || "solid");
     activePresetId = preset.id;
     renderBrushPresets();
     setTimeout(syncBrushButtons, 60);
   }
   renderBrushPresets();
 
+  document.querySelectorAll("#brushTextureChips .chip").forEach(function (c) {
+    c.addEventListener("click", function () {
+      var w = engWin();
+      try { if (w && typeof w.setBrushTexture === "function") w.setBrushTexture(c.dataset.tex); } catch (e) {}
+      syncTextureChips(c.dataset.tex);
+    });
+  });
+
   var saveBrushPresetBtn = document.getElementById("saveBrushPresetBtn");
   if (saveBrushPresetBtn) saveBrushPresetBtn.addEventListener("click", function () {
     var w = engWin();
     var size = +((document.getElementById("brushSizeLbl") || {}).textContent || 1) || 1;
     var op = +((document.getElementById("brushOpacityLbl") || {}).textContent || 95) || 95;
-    var flat = false, smooth = false, velocity = false;
-    try { flat = !!(w && w.flatBrush); smooth = !!(w && w.smoothingOn); velocity = !!(w && w.velocityTaper); } catch (e) {}
+    var flat = false, smooth = false, velocity = false, texture = "solid";
+    try {
+      flat = !!(w && w.flatBrush); smooth = !!(w && w.smoothingOn); velocity = !!(w && w.velocityTaper);
+      if (w && typeof w.getBrushTexture === "function") texture = w.getBrushTexture();
+    } catch (e) {}
     promptProjectName("Nombre del pincel", "Pincel " + (brushPresets.length + 1), "Guardar", function (name) {
-      brushPresets.push({ id: "b_" + Date.now().toString(36), name: name, size: size, opacity: op, flat: flat, smooth: smooth, velocity: velocity });
+      brushPresets.push({ id: "b_" + Date.now().toString(36), name: name, size: size, opacity: op, flat: flat, smooth: smooth, velocity: velocity, texture: texture });
       persistBrushPresets();
       renderBrushPresets();
       toast("Pincel guardado");

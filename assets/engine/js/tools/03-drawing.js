@@ -50,6 +50,12 @@ function setRuler(on){rulerOn=!!on;markDirty();return rulerOn;}
 function getMirror(){return mirrorOn;}
 function getRuler(){return rulerOn;}
 
+// ── Brush texture ───────────────────────────────────────────────
+var BRUSH_TEXTURES=['solid','grain','dotted','soft'];
+var brushTexture='solid';
+function setBrushTexture(t){brushTexture=(BRUSH_TEXTURES.indexOf(t)>=0)?t:'solid';markDirty();return brushTexture;}
+function getBrushTexture(){return brushTexture;}
+
 // ── Preview stroke — mesh preview that matches brush size/opacity ───
 var prevGroup = new THREE.Group();
 prevGroup.renderOrder = 4;
@@ -125,7 +131,7 @@ function finStroke(){
       g.add(buildCap(list[0],curColor,brushSz,brushOp));
       g.add(buildCap(list[list.length-1],curColor,brushSz,brushOp));
     }
-    const s={pts:list,vels,color:curColor,sz:brushSz,op:brushOp,flat:flatBrush,layer:activeLayer,mesh:g,_depthKey:''};
+    const s={pts:list,vels,color:curColor,sz:brushSz,op:brushOp,flat:flatBrush,tex:brushTexture,layer:activeLayer,mesh:g,_depthKey:''};
     g.matrixAutoUpdate=false;g.updateMatrix();
     scene.add(g);strokes.push(s);made.push(s);
     return s;
@@ -155,14 +161,18 @@ function _strokeFromRun(run,src){
   var pts=run.map(function(p){return p.clone().applyMatrix4(src.mesh.matrix);});
   var vels=computeVels(pts);
   var g=new THREE.Group();
-  var tube=buildTube(pts,vels,src.color,src.sz,src.op,src.flat);
-  if(tube)g.add(tube);
-  if(!src.flat){
-    g.add(buildCap(pts[0],src.color,src.sz,src.op));
-    g.add(buildCap(pts[pts.length-1],src.color,src.sz,src.op));
-  }
+  var prevTex=brushTexture;
+  brushTexture=src.tex||'solid';
+  try{
+    var tube=buildTube(pts,vels,src.color,src.sz,src.op,src.flat);
+    if(tube)g.add(tube);
+    if(!src.flat){
+      g.add(buildCap(pts[0],src.color,src.sz,src.op));
+      g.add(buildCap(pts[pts.length-1],src.color,src.sz,src.op));
+    }
+  }finally{brushTexture=prevTex;}
   g.matrixAutoUpdate=false;g.updateMatrix();
-  return {pts:pts,vels:vels,color:src.color,sz:src.sz,op:src.op,flat:src.flat,layer:src.layer,mesh:g,_depthKey:''};
+  return {pts:pts,vels:vels,color:src.color,sz:src.sz,op:src.op,flat:src.flat,tex:src.tex||'solid',layer:src.layer,mesh:g,_depthKey:''};
 }
 
 // Remove only the points under the eraser and split the stroke into runs.

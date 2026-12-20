@@ -587,6 +587,15 @@
                 </div>
               </div>
               <div class="pop-section">
+                <div class="pop-label">Textura</div>
+                <div class="chip-row" id="brushTextureChips">
+                  <button class="chip active" data-tex="solid" title="Trazo liso">Sólido</button>
+                  <button class="chip" data-tex="grain" title="Grano tipo lápiz/carboncillo">Grano</button>
+                  <button class="chip" data-tex="dotted" title="Trazo punteado">Punteado</button>
+                  <button class="chip" data-tex="soft" title="Aerógrafo suave">Suave</button>
+                </div>
+              </div>
+              <div class="pop-section">
                 <div class="pop-label">Asistencia</div>
                 <div class="chip-row">
                   <button class="chip" id="mirrorChip" title="Simetría horizontal (espejo)">Espejo</button>
@@ -694,6 +703,20 @@
                   <input type="color" id="brushColorInput" value="#2a9d8f" />
                 </label>
               </div>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Rueda de color</div>
+              <canvas id="colorWheel" class="color-wheel" width="200" height="200"></canvas>
+              <div class="pop-label">Brillo <span class="pop-value" id="colorValueLbl">100</span></div>
+              <input type="range" id="colorValueRange" class="pop-slider" min="0" max="100" step="1" value="100" />
+              <div class="color-hex-row">
+                <span class="color-preview" id="colorPreview"></span>
+                <input type="text" id="colorHexInput" class="color-hex-input" maxlength="7" placeholder="#000000" />
+              </div>
+            </div>
+            <div class="pop-section">
+              <div class="pop-label">Recientes</div>
+              <div class="swatch-row" id="recentColors"></div>
             </div>
           </div>
         </div>
