@@ -1504,10 +1504,13 @@
       activeTool = tool;
       var sdk = frame.contentWindow && frame.contentWindow.SketchbookSDK;
       if (sdk && typeof sdk.setTool === "function") { try { sdk.setTool(tool); } catch (err) {} }
-      // Second tap opens the tool's own panel (Procreate behaviour).
+      // Second tap opens the tool's own panel (Procreate behaviour). Only the
+      // brush and the eraser own panels; other tools (select, pan, orbit...)
+      // must never open the brush panel.
       if (wasActive) {
         if (tool === "erase") { togglePopover("eraserBtn", "eraserPop"); syncEraserUI(); }
-        else { togglePopover("drawBtn", "brushPop"); syncBrushButtons(); }
+        else if (tool === "draw") { togglePopover("drawBtn", "brushPop"); syncBrushButtons(); }
+        else { closePopovers(null); }
       } else {
         closePopovers(null);
       }
